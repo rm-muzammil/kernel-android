@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Kernel</string>
+
+    <string name="widget_life_score_label">Life Score</string>
+    <string name="widget_province_overview_label">Province Overview</string>
+    <string name="widget_faith_detail_label">Faith Detail</string>
+    <string name="widget_daily_verse_label">Daily Verse</string>
+
+    <string name="widget_life_score_desc">Life score, streak and last update time</string>
+    <string name="widget_province_overview_desc">All six province scores plus salah progress</string>
+    <string name="widget_faith_detail_desc">Salah count, raku and verse status for today</string>
+    <string name="widget_daily_verse_desc">Today\'s verse in Arabic with translation</string>
+</resources>

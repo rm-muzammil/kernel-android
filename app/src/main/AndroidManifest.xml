@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:name=".KernelApplication"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <!-- Single activity hosting the Compose app (see ui/AppRoot.kt). -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Widget 1: Life Score (2x2, small) -->
+        <receiver
+            android:name=".widget.LifeScoreWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_life_score_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/life_score_widget_info" />
+        </receiver>
+
+        <!-- Widget 2: Province Overview (4x2, medium) -->
+        <receiver
+            android:name=".widget.ProvinceOverviewWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_province_overview_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/province_overview_widget_info" />
+        </receiver>
+
+        <!-- Widget 3: Faith Detail (2x2, small) -->
+        <receiver
+            android:name=".widget.FaithDetailWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_faith_detail_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/faith_detail_widget_info" />
+        </receiver>
+
+        <!-- Widget 4: Daily Verse (4x1, thin) -->
+        <receiver
+            android:name=".widget.DailyVerseWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_daily_verse_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/daily_verse_widget_info" />
+        </receiver>
+
+    </application>
+</manifest>
