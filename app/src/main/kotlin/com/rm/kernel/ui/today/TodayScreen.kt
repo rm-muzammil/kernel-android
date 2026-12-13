@@ -117,25 +117,27 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
     val isToday = PktClock.parseDate(schedule?.date) == PktClock.today()
 
     // Use server-provided groups when available, otherwise fall back to deriving from tasks
-    val (groups, usedServerGroups) = remember(schedule) {
-        if (schedule != null && schedule.visible.isNotEmpty()) {
-            // Server groups are present - use them in the order the web page shows
-            val serverGroups = listOf(
-                "Visible" to schedule.visible,
-                "Upcoming" to schedule.upcoming,
-                "Missed" to schedule.missed,
-                "Done" to schedule.done,
-                "Skipped" to schedule.skipped,
-                "Commitments" to schedule.commitments,
-                "Notes" to schedule.notes
-            ).filter { (_, list) -> list.isNotEmpty() }
-            serverGroups to true
+    val (groups, _) = remember(schedule) {
+        if (schedule == null) {
+            emptyList<TaskGroup<ScheduledTask>>() to false
         } else {
-            // Fallback: derive groups from tasks by timeLabel
-            val tasks = sortedForDisplay(schedule?.tasks.orEmpty(), { it.time }, { it.priority })
-            val derivedGroups = groupConsecutive(tasks) { it.timeLabel }
-            derivedGroups to false
+            buildScheduleGroups(
+                tasks = schedule.tasks,
+                visible = schedule.visible,
+                upcoming = schedule.upcoming,
+                missed = schedule.missed,
+                done = schedule.done,
+                skipped = schedule.skipped,
+                commitments = schedule.commitments,
+                notes = schedule.notes,
+                timeOf = { it.time },
+                priorityOf = { it.priority },
+                timeLabelOf = { it.timeLabel }
+            )
         }
+    }
+    val commitmentIds = remember(schedule) {
+        schedule?.commitments?.mapNotNull { it.id.takeIf(String::isNotBlank) }?.toSet().orEmpty()
     }
 
     // The server says where "now" falls ("Asr to Maghrib", "Before Fajr", ...). That text is
@@ -206,29 +208,34 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
                     EmptyState(loadError = state.loadError)
                 }
 
-                else -> groups.forEachIndexed { groupIndex, (label, groupTasks) ->
+                else -> groups.forEachIndexed { groupIndex, group ->
                     item(key = "group-$groupIndex") {
                         Text(
-                            text = label,
+                            text = group.label,
                             style = TextStyle(color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold),
                             modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
                         )
                     }
-                    itemsIndexed(groupTasks, key = { index, task -> "task-$groupIndex-$index-${task.id}" }) { _, task ->
-                        val isCurrentPrayer = usedServerGroups.not() && windowName != null &&
+                    itemsIndexed(group.tasks, key = { index, task -> "task-$groupIndex-$index-${task.id}" }) { _, task ->
+                        val isCurrentPrayer = windowName != null &&
                             (task.kind == "prayer" || task.type == "prayer") &&
                             isPrayerNamed(windowName, task.timeLabel, task.title)
                         val dimmed = isToday && (parseHm(task.visibleAfter) ?: 0) > nowMinutes
+                        val isCommitment = group.isCommitment ||
+                            task.kind == "commitment" ||
+                            (task.id.isNotBlank() && task.id in commitmentIds)
                         TaskCard(
                             task = task,
                             actions = availableActions(
                                 task.kind, task.type, task.locked, task.status,
                                 readOnly = state.fromCache,
-                                hasHref = !task.href.isNullOrBlank()
+                                hasHref = !task.href.isNullOrBlank(),
+                                isCommitment = isCommitment
                             ),
                             isCurrentPrayer = isCurrentPrayer,
                             dimmed = dimmed,
                             busy = state.pending.containsKey(task.id),
+                            isCommitment = isCommitment,
                             onAction = { action ->
                                 if (action == TaskAction.Open) openTask(task) else viewModel.onAction(task, action)
                             }

@@ -87,8 +87,8 @@ class TodayViewModel : ViewModel() {
             is LoadResult.Fresh -> {
                 // Something that was not done is done now without a tap here (finished on the
                 // website): the server has updated scores, so refresh them too.
-                val tasksBefore = _state.value.schedule?.tasks
-                if (hasNewlyDone(tasksBefore, result.schedule.tasks, { it.id }, { it.status })) {
+                val tasksBefore = _state.value.schedule?.allDistinctTasks()
+                if (hasNewlyDone(tasksBefore, result.schedule.allDistinctTasks(), { it.id }, { it.status })) {
                     ScoresRepository.requestRefresh()
                 }
                 fetchedAtMinute = PktClock.nowMinutes()
@@ -124,10 +124,14 @@ class TodayViewModel : ViewModel() {
     fun onAction(task: ScheduledTask, action: TaskAction) {
         val current = _state.value
         if (current.fromCache || current.pending.containsKey(task.id)) return
-        val before = current.schedule?.tasks?.firstOrNull { it.id == task.id } ?: return
+        val schedule = current.schedule ?: return
+        val before = schedule.findTask(task.id) ?: return
 
         // Open is handled by the screen (it opens the website); it is never a status change.
         if (action == TaskAction.Open) return
+
+        // Locked items and commitment items cannot be changed.
+        if (before.locked || before.kind == "commitment" || schedule.isCommitmentTask(before.id)) return
 
         // Items finished on the website are never sent a done request, whatever the caller asks for.
         if (action == TaskAction.Done && !before.href.isNullOrBlank()) {
@@ -243,5 +247,9 @@ class TodayViewModel : ViewModel() {
 /** Re-applies the optimistic statuses of changes that are still in flight, so a refresh does not flicker them back. */
 private fun ScheduleResponse.withPending(pending: Map<String, String>): ScheduleResponse {
     if (pending.isEmpty()) return this
-    return copy(tasks = tasks.map { task -> pending[task.id]?.let { task.copy(status = it) } ?: task })
+    var updated = this
+    for ((id, status) in pending) {
+        updated = updated.updateTask(id) { it.copy(status = status) }
+    }
+    return updated
 }

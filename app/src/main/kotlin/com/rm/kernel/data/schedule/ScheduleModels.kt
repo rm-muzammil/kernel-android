@@ -83,7 +83,25 @@ data class ScheduleResponse(
     val notes: List<ScheduledTask> = emptyList()
 ) {
     fun updateTask(id: String, change: (ScheduledTask) -> ScheduledTask): ScheduleResponse =
-        copy(tasks = tasks.map { if (it.id == id) change(it) else it })
+        copy(
+            tasks = tasks.map { if (it.id == id) change(it) else it },
+            visible = visible.map { if (it.id == id) change(it) else it },
+            upcoming = upcoming.map { if (it.id == id) change(it) else it },
+            missed = missed.map { if (it.id == id) change(it) else it },
+            done = done.map { if (it.id == id) change(it) else it },
+            skipped = skipped.map { if (it.id == id) change(it) else it },
+            commitments = commitments.map { if (it.id == id) change(it) else it },
+            notes = notes.map { if (it.id == id) change(it) else it }
+        )
+
+    fun findTask(id: String): ScheduledTask? =
+        allDistinctTasks().firstOrNull { it.id == id }
+
+    fun isCommitmentTask(id: String): Boolean =
+        id.isNotBlank() && commitments.any { it.id == id }
+
+    fun allDistinctTasks(): List<ScheduledTask> =
+        (tasks + visible + upcoming + missed + done + skipped + commitments + notes).distinctBy { it.id }
 }
 
 /**

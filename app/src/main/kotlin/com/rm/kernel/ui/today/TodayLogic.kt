@@ -38,9 +38,10 @@ fun availableActions(
     locked: Boolean,
     status: String,
     readOnly: Boolean,
-    hasHref: Boolean = false
+    hasHref: Boolean = false,
+    isCommitment: Boolean = false
 ): List<TaskAction> {
-    if (readOnly || locked || kind == "commitment") return emptyList()
+    if (readOnly || locked || kind == "commitment" || isCommitment) return emptyList()
     val isPrayer = kind == "prayer" || type == "prayer"
     return when (status) {
         "done", "skipped" -> listOf(TaskAction.Undo)
@@ -50,6 +51,58 @@ fun availableActions(
         }
         else -> emptyList()
     }
+}
+
+data class TaskGroup<T>(
+    val label: String,
+    val tasks: List<T>,
+    val isCommitment: Boolean = false
+)
+
+/**
+ * Uses the server-provided partition lists in web-page order whenever at least
+ * one partition list is present and non-empty; otherwise falls back to sorting
+ * and grouping [tasks] by time label.
+ */
+fun <T> buildScheduleGroups(
+    tasks: List<T>,
+    visible: List<T>,
+    upcoming: List<T>,
+    missed: List<T>,
+    done: List<T>,
+    skipped: List<T>,
+    commitments: List<T>,
+    notes: List<T>,
+    timeOf: (T) -> String?,
+    priorityOf: (T) -> Int,
+    timeLabelOf: (T) -> String
+): Pair<List<TaskGroup<T>>, Boolean> {
+    val hasServerGroups = visible.isNotEmpty() ||
+        upcoming.isNotEmpty() ||
+        missed.isNotEmpty() ||
+        done.isNotEmpty() ||
+        skipped.isNotEmpty() ||
+        commitments.isNotEmpty() ||
+        notes.isNotEmpty()
+
+    if (hasServerGroups) {
+        val serverGroups = listOf(
+            TaskGroup("Visible", visible),
+            TaskGroup("Upcoming", upcoming),
+            TaskGroup("Missed", missed),
+            TaskGroup("Done", done),
+            TaskGroup("Skipped", skipped),
+            TaskGroup("Commitments", commitments, isCommitment = true),
+            TaskGroup("Notes", notes)
+        ).filter { it.tasks.isNotEmpty() }
+        return serverGroups to true
+    }
+
+    val sorted = sortedForDisplay(tasks, timeOf, priorityOf)
+    val derived = groupConsecutive(sorted, timeLabelOf).map { (label, groupTasks) ->
+        TaskGroup(label = label, tasks = groupTasks, isCommitment = false)
+    }
+    return derived to false
 }
 
 /**

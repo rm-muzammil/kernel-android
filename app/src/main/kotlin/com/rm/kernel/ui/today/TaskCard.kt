@@ -41,10 +41,12 @@ fun TaskCard(
     isCurrentPrayer: Boolean,
     dimmed: Boolean,
     busy: Boolean,
+    isCommitment: Boolean = false,
     onAction: (TaskAction) -> Unit
 ) {
     val shape = RoundedCornerShape(14.dp)
     val finished = task.status == "done" || task.status == "skipped"
+    val enforcedActions = enforceTaskCardActions(task, actions, isCommitment)
 
     Column(
         modifier = Modifier
@@ -107,11 +109,25 @@ fun TaskCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StatusLabel(task)
-            actions.forEach { action ->
+            StatusLabel(task, isCommitment = isCommitment)
+            enforcedActions.forEach { action ->
                 ActionButton(action = action, enabled = !busy, onClick = { onAction(action) })
             }
         }
+    }
+}
+
+private fun enforceTaskCardActions(
+    task: ScheduledTask,
+    actions: List<TaskAction>,
+    isCommitment: Boolean
+): List<TaskAction> {
+    if (task.locked || task.kind == "commitment" || isCommitment) return emptyList()
+    val hasHref = !task.href.isNullOrBlank()
+    return if (hasHref) {
+        actions.map { if (it == TaskAction.Done) TaskAction.Open else it }.distinct()
+    } else {
+        actions.filterNot { it == TaskAction.Open }
     }
 }
 
@@ -123,8 +139,8 @@ private fun timeText(task: ScheduledTask): String {
 }
 
 @Composable
-private fun StatusLabel(task: ScheduledTask) {
-    val locked = task.locked || task.kind == "commitment"
+private fun StatusLabel(task: ScheduledTask, isCommitment: Boolean = false) {
+    val locked = task.locked || task.kind == "commitment" || isCommitment
     when {
         task.status == "done" -> Text("\u2713 Done", style = TextStyle(color = BrandGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold))
         task.status == "skipped" -> Text("Skipped", style = TextStyle(color = TextMuted, fontSize = 12.sp))
