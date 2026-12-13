@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,8 +48,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rm.kernel.data.schedule.RegenMode
+import com.rm.kernel.config.BaseUrlProvider
 import com.rm.kernel.data.schedule.ScheduleResponse
 import com.rm.kernel.data.schedule.ScheduledTask
+import com.rm.kernel.ui.findActivity
 import com.rm.kernel.ui.theme.BrandGreen
 import com.rm.kernel.ui.theme.Card
 import com.rm.kernel.ui.theme.TextMuted
@@ -81,11 +84,22 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
     val nowMinutes = rememberPktMinutes()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Refresh when the app comes back to the foreground (skipped if the data is recent).
+    // "Open" sends the user to the website page for an item (backend base URL + its href).
+    val activity = LocalContext.current.findActivity()
+    val baseUrl by remember { BaseUrlProvider.flow() }.collectAsStateWithLifecycle(initialValue = BaseUrlProvider.default)
+    val openTask: (ScheduledTask) -> Unit = { task ->
+        val url = buildOpenUrl(baseUrl, task.href)
+        if (url == null || activity == null || !openInCustomTab(activity, url)) {
+            viewModel.showMessage("Could not open this link.")
+        }
+    }
+
+    // Refresh every time the app comes back to the foreground: items finished on the website
+    // (the adhkar) are marked done by the server while the app is in the background.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshIfStale()
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshOnResume()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -106,19 +120,16 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
         sortedForDisplay(schedule?.tasks.orEmpty(), { it.time }, { it.priority })
     }
     val groups = remember(tasks) { groupConsecutive(tasks) { it.timeLabel } }
-    val prayer = remember(tasks, nowMinutes, isToday) {
-        if (isToday) {
-            prayerState(
-                items = tasks,
-                isPrayer = { it.kind == "prayer" || it.type == "prayer" },
-                startOf = { it.startTime ?: it.time },
-                untilOf = { it.onTimeUntil ?: it.endTime },
-                nowMin = nowMinutes
-            )
-        } else {
-            null
-        }
+    // The server says where "now" falls ("Asr to Maghrib", "Before Fajr", ...). That text is
+    // only meaningful for today's live schedule, not for an offline copy or another date.
+    val window = if (isToday && !state.fromCache) schedule?.currentPrayerWindow else null
+    val windowName = windowStartName(window)
+    val nextPrayerToday = remember(schedule?.prayerTimes, nowMinutes, isToday) {
+        if (isToday) nextPrayer(schedule?.prayerTimes.orEmpty(), nowMinutes) else null
     }
+
+    // A prayer time passing makes the server's window text stale: let the ViewModel refetch.
+    LaunchedEffect(nowMinutes) { viewModel.onMinuteTick(nowMinutes) }
 
     val pullState = rememberPullRefreshState(
         refreshing = state.refreshing && !state.initialLoading,
@@ -159,11 +170,11 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
             }
             if (!schedule?.generationError.isNullOrBlank()) {
                 item(key = "generation-error") {
-                    Banner("Schedule generation problem: ${schedule?.generationError}", Red)
+                    Banner("Schedule generation problem: ${friendlyReason(schedule?.generationError)}", Red)
                 }
             }
-            if (prayer != null && (prayer.current != null || prayer.next != null)) {
-                item(key = "prayer") { PrayerBanner(prayer) }
+            if (window != null || nextPrayerToday != null) {
+                item(key = "prayer") { PrayerBanner(window, nextPrayerToday) }
             }
 
             when {
@@ -188,11 +199,19 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
                     itemsIndexed(groupTasks, key = { index, task -> "task-$groupIndex-$index-${task.id}" }) { _, task ->
                         TaskCard(
                             task = task,
-                            actions = availableActions(task.kind, task.type, task.locked, task.status, readOnly = state.fromCache),
-                            isCurrentPrayer = task.id.isNotBlank() && prayer?.current?.id == task.id,
+                            actions = availableActions(
+                                task.kind, task.type, task.locked, task.status,
+                                readOnly = state.fromCache,
+                                hasHref = !task.href.isNullOrBlank()
+                            ),
+                            isCurrentPrayer = windowName != null &&
+                                (task.kind == "prayer" || task.type == "prayer") &&
+                                isPrayerNamed(windowName, task.timeLabel, task.title),
                             dimmed = isToday && (parseHm(task.visibleAfter) ?: 0) > nowMinutes,
                             busy = state.pending.containsKey(task.id),
-                            onAction = { action -> viewModel.onAction(task, action) }
+                            onAction = { action ->
+                                if (action == TaskAction.Open) openTask(task) else viewModel.onAction(task, action)
+                            }
                         )
                     }
                 }
@@ -288,29 +307,14 @@ private fun dateTitle(date: String?): String {
 }
 
 @Composable
-private fun PrayerBanner(prayer: PrayerState<ScheduledTask>) {
-    val current = prayer.current
-    val next = prayer.next
-    val text = when {
-        current != null -> {
-            val name = current.timeLabel.ifBlank { current.title }
-            val until = current.onTimeUntil?.takeIf { it.isNotBlank() }
-                ?: prayer.currentUntilMin?.let { formatHm(it) }
-            when {
-                current.status == "done" -> "Now: $name (done)"
-                until != null -> "Now: $name \u00B7 on time until $until"
-                else -> "Now: $name"
-            }
-        }
-        next != null -> {
-            val name = next.timeLabel.ifBlank { next.title }
-            "Next prayer: $name at ${prayer.nextStartMin?.let { formatHm(it) } ?: next.time}"
-        }
-        else -> ""
-    }
-    if (text.isEmpty()) return
+private fun PrayerBanner(window: String?, next: NextPrayer?) {
+    val parts = listOfNotNull(
+        window?.let { "Now: $it" },
+        next?.let { "Next: ${it.name} at ${formatHm(it.minutes)}" }
+    )
+    if (parts.isEmpty()) return
     Text(
-        text = text,
+        text = parts.joinToString(" \u00B7 "),
         style = TextStyle(color = BrandGreen, fontSize = 13.sp, fontWeight = FontWeight.Medium),
         modifier = Modifier
             .fillMaxWidth()

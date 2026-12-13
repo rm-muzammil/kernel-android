@@ -17,9 +17,15 @@ sealed class LoadResult {
 }
 
 sealed class StatusResult {
-    /** [serverStatus] is the status the server reports for the item, when its response included one. */
-    data class Ok(val serverStatus: String?) : StatusResult()
-    data object Locked : StatusResult()
+    /**
+     * [serverStatus] is the status the server reports for the item, when its reply included one.
+     * [faithSync] is "ok", "failed" or "n/a" for a Faith-linked item.
+     */
+    data class Ok(val serverStatus: String?, val faithSync: String?) : StatusResult()
+
+    /** 409: the item is not actionable. [message] is the server's own text. */
+    data class Locked(val message: String?) : StatusResult()
+
     data class Failed(val message: String) : StatusResult()
 }
 
@@ -70,8 +76,11 @@ object ScheduleRepository {
         val path = "/scheduler/tasks/" + Uri.encode(taskId)
         val result = SessionManager.withReauthRetry { ApiClient.patch(path, body) }
         return when (result) {
-            is NetResult.Success -> StatusResult.Ok(parseTaskFromPatch(result.value)?.status?.takeIf { it.isNotBlank() })
-            is NetResult.Conflict -> StatusResult.Locked
+            is NetResult.Success -> StatusResult.Ok(
+                serverStatus = parseTaskFromPatch(result.value)?.status?.takeIf { it.isNotBlank() },
+                faithSync = parseFaithSync(result.value)
+            )
+            is NetResult.Conflict -> StatusResult.Locked(result.message)
             NetResult.Unauthorized -> StatusResult.Failed("Your session expired. Sign in again.")
             is NetResult.NetworkError -> StatusResult.Failed("No connection. The change was not saved.")
             is NetResult.ServiceUnavailable -> StatusResult.Failed(result.message ?: "The server is unavailable.")

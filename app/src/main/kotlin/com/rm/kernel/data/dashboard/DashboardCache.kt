@@ -1,0 +1,81 @@
+package com.rm.kernel.data.dashboard
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.rm.kernel.AppContext
+import kotlinx.coroutines.flow.first
+
+// A DataStore file name may only be used by ONE delegate in the whole app
+// (two would crash at runtime), so this must not reuse "kernel_cache", which
+// the schedule cache owns.
+private val Context.dashboardDataStore by preferencesDataStore(name = "kernel_dashboard_cache")
+
+/**
+ * The last responses the Dashboard received, kept as the raw JSON the server
+ * sent so they go through the same parsers on the way back in. Used to show
+ * something while offline. Cleared on sign-out.
+ */
+object DashboardCache {
+
+    private val KEY_LIFE_SCORE = stringPreferencesKey("life_score_json")
+    private val KEY_PROVINCES = stringPreferencesKey("provinces_json")
+    private val KEY_SCORES_AT = longPreferencesKey("scores_saved_at")
+    private val KEY_GUIDANCE = stringPreferencesKey("guidance_json")
+    private val KEY_GUIDANCE_AT = longPreferencesKey("guidance_saved_at")
+
+    data class Scores(
+        val lifeScore: LifeScoreSummary?,
+        val provinces: List<ProvinceSummary>,
+        val savedAtMillis: Long
+    )
+
+    data class SavedGuidance(val guidance: Guidance, val savedAtMillis: Long)
+
+    private suspend fun prefs(): Preferences? = try {
+        AppContext.instance.dashboardDataStore.data.first()
+    } catch (e: Exception) {
+        null
+    }
+
+    suspend fun readScores(): Scores? {
+        val p = prefs() ?: return null
+        val life = p[KEY_LIFE_SCORE]?.let { parseLifeScore(it) }
+        val provinces = p[KEY_PROVINCES]?.let { parseProvinces(it) }.orEmpty()
+        if (life == null && provinces.isEmpty()) return null
+        return Scores(life, provinces, p[KEY_SCORES_AT] ?: 0L)
+    }
+
+    /** Pass null for a part that was not refreshed, to keep its previous copy. */
+    suspend fun saveScores(lifeScoreRaw: String?, provincesRaw: String?, savedAtMillis: Long) {
+        AppContext.instance.dashboardDataStore.edit {
+            if (lifeScoreRaw != null) it[KEY_LIFE_SCORE] = lifeScoreRaw
+            if (provincesRaw != null) it[KEY_PROVINCES] = provincesRaw
+            it[KEY_SCORES_AT] = savedAtMillis
+        }
+    }
+
+    suspend fun readGuidance(): SavedGuidance? {
+        val p = prefs() ?: return null
+        val guidance = p[KEY_GUIDANCE]?.let { parseGuidance(it) } ?: return null
+        return SavedGuidance(guidance, p[KEY_GUIDANCE_AT] ?: 0L)
+    }
+
+    suspend fun saveGuidance(raw: String, savedAtMillis: Long) {
+        AppContext.instance.dashboardDataStore.edit {
+            it[KEY_GUIDANCE] = raw
+            it[KEY_GUIDANCE_AT] = savedAtMillis
+        }
+    }
+
+    suspend fun clear() {
+        try {
+            AppContext.instance.dashboardDataStore.edit { it.clear() }
+        } catch (e: Exception) {
+            // Best effort.
+        }
+    }
+}

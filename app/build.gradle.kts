@@ -95,6 +95,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
 
+    // Chrome Custom Tabs, for the "Open" button on items finished on the website
+    implementation("androidx.browser:browser:1.8.0")
+
     // Encrypts the stored session token with a key held in the Android Keystore
     implementation("com.google.crypto.tink:tink-android:1.13.0")
 

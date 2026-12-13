@@ -1,7 +1,6 @@
 package com.rm.kernel.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +30,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.rm.kernel.auth.SessionManager
 import com.rm.kernel.auth.SessionState
+import com.rm.kernel.ui.dashboard.DashboardScreen
 import com.rm.kernel.ui.settings.SettingsScreen
 import com.rm.kernel.ui.today.TodayScreen
 import com.rm.kernel.ui.theme.Background
@@ -117,9 +116,7 @@ private fun MainScaffold(reauthenticating: Boolean) {
                 modifier = Modifier.fillMaxSize()
             ) {
                 composable(Tab.Today.route) { TodayScreen() }
-                composable(Tab.Dashboard.route) {
-                    ComingSoon("Dashboard", "Life score, provinces and Faith guidance arrive in a later phase.")
-                }
+                composable(Tab.Dashboard.route) { DashboardScreen() }
                 composable(Tab.Settings.route) { SettingsScreen() }
             }
         }
@@ -138,22 +135,6 @@ private fun ReauthBanner() {
         Text(
             text = "Refreshing your sign-in\u2026",
             style = TextStyle(color = TextPrimary, fontSize = 12.sp)
-        )
-    }
-}
-
-@Composable
-private fun ComingSoon(title: String, detail: String) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(text = title, style = TextStyle(color = TextPrimary, fontSize = 22.sp))
-        Text(
-            text = detail,
-            style = TextStyle(color = TextMuted, fontSize = 13.sp, textAlign = TextAlign.Center),
-            modifier = Modifier.padding(top = 8.dp)
         )
     }
 }

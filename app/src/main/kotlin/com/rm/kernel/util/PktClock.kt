@@ -27,6 +27,16 @@ object PktClock {
     fun formatTime(epochMillis: Long): String =
         Instant.ofEpochMilli(epochMillis).atZone(zone).format(hhmm)
 
+    /** An ISO-8601 instant such as "2026-12-05T01:58:20.360Z" as "HH:mm" in PKT, or null if it does not parse. */
+    fun formatIso(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        return try {
+            Instant.parse(text).atZone(zone).format(hhmm)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** "2026-12-05" to a date, or null if it is not one. */
     fun parseDate(text: String?): LocalDate? =
         if (text.isNullOrBlank()) null else try { LocalDate.parse(text) } catch (e: Exception) { null }

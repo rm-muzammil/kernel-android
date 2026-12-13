@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import com.rm.kernel.data.NetResult
+import com.rm.kernel.data.dashboard.DashboardCache
+import com.rm.kernel.data.dashboard.GuidanceRepository
+import com.rm.kernel.data.dashboard.ScoresRepository
 import com.rm.kernel.data.schedule.ScheduleCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -127,7 +130,11 @@ object SessionManager {
         TokenManager.setUserSignedOut(true)
         TokenManager.clearToken()
         AuthRepository.clearCredentialState()
-        ScheduleCache.clear() // do not leave the previous account's schedule on the device
+        // Do not leave the previous account's data on the device or in memory.
+        ScheduleCache.clear()
+        DashboardCache.clear()
+        ScoresRepository.reset()
+        GuidanceRepository.reset()
         _state.value = SessionState.SignedOut(SignedOutReason.UserSignedOut)
     }
 

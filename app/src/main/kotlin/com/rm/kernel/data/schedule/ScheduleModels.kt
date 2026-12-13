@@ -47,14 +47,22 @@ data class ScheduledTask(
     val hideAfter: String? = null,
     val trackId: String? = null,
     val roadmapTaskId: String? = null,
+    /**
+     * Optional relative web path, for example "/faith/dhikr/morning" (the
+     * adhkar). Such an item is finished on the website, where the server
+     * marks it done, so the app offers Open instead of Done.
+     */
+    val href: String? = null,
     val extra: JsonElement? = null
 )
 
 /**
- * Today's schedule. `prayerTimes` and `currentPrayerWindow` are kept as raw
- * JSON because their exact shape has not been confirmed yet; nothing reads
- * them. The Today screen works out the prayer window from the prayer items
- * instead.
+ * Today's schedule. `prayerTimes` is the server's masjid-adjusted map of
+ * prayer name to "HH:MM" (possibly partial) and `currentPrayerWindow` its
+ * description of where "now" falls ("Before Fajr", "Asr to Maghrib",
+ * "After Isha", or none). The server also sends the same items pre-grouped
+ * (visible, missed, upcoming, done, skipped, commitments, notes); the app
+ * does not read those groups yet and renders from `tasks`.
  */
 @Serializable
 data class ScheduleResponse(
@@ -64,8 +72,8 @@ data class ScheduleResponse(
     val generationError: String? = null,
     val generatedAt: String? = null,
     val tasks: List<ScheduledTask> = emptyList(),
-    val prayerTimes: JsonElement? = null,
-    val currentPrayerWindow: JsonElement? = null
+    val prayerTimes: Map<String, String> = emptyMap(),
+    val currentPrayerWindow: String? = null
 ) {
     fun updateTask(id: String, change: (ScheduledTask) -> ScheduledTask): ScheduleResponse =
         copy(tasks = tasks.map { if (it.id == id) change(it) else it })
@@ -73,7 +81,8 @@ data class ScheduleResponse(
 
 /**
  * Decodes a schedule one task at a time, so a single malformed item is
- * dropped instead of discarding the whole day. Returns null only if the
+ * dropped instead of discarding the whole day, and reads the other fields
+ * individually. Returns null only if the
  * body is not a JSON object at all.
  */
 fun parseSchedule(raw: String): ScheduleResponse? {
@@ -91,13 +100,27 @@ fun parseSchedule(raw: String): ScheduleResponse? {
         }
     }
 
-    val withoutTasks = JsonObject(root - "tasks")
-    val meta = try {
-        ApiJson.decodeFromJsonElement(ScheduleResponse.serializer(), withoutTasks)
-    } catch (e: Exception) {
-        ScheduleResponse()
-    }
-    return meta.copy(tasks = tasks)
+    val prayerTimes = (root["prayerTimes"] as? JsonObject)
+        ?.mapNotNull { (name, value) ->
+            val time = (value as? JsonPrimitive)?.contentOrNull?.trim()
+            if (time.isNullOrEmpty()) null else name to time
+        }
+        ?.toMap()
+        .orEmpty()
+    val window = (root["currentPrayerWindow"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+
+    // Every top-level field is read by hand, so one with an unexpected type
+    // only loses itself, never the rest of the day.
+    return ScheduleResponse(
+        date = (root["date"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+        exists = (root["exists"] as? JsonPrimitive)?.booleanOrNull ?: false,
+        status = (root["status"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+        generationError = (root["generationError"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
+        generatedAt = (root["generatedAt"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
+        tasks = tasks,
+        prayerTimes = prayerTimes,
+        currentPrayerWindow = window
+    )
 }
 
 /** The updated task from a PATCH response (`{"task": {...}}`), or null if the body has none. */
@@ -113,6 +136,16 @@ fun parseTaskFromPatch(raw: String): ScheduledTask? {
     } catch (e: Exception) {
         null
     }
+}
+
+/** `faithSync` from a PATCH reply: "ok", "failed" or "n/a". Null if absent. */
+fun parseFaithSync(raw: String): String? {
+    val root = try {
+        ApiJson.parseToJsonElement(raw) as? JsonObject
+    } catch (e: Exception) {
+        null
+    } ?: return null
+    return (root["faithSync"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 /** Reads `{"confirmationRequired": true, "prompt": "..."}` from a generate response body, if that is what it is. */

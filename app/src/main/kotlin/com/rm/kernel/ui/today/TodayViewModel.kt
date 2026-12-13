@@ -2,6 +2,7 @@ package com.rm.kernel.ui.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rm.kernel.data.dashboard.ScoresRepository
 import com.rm.kernel.data.schedule.GenerateOutcome
 import com.rm.kernel.data.schedule.LoadResult
 import com.rm.kernel.data.schedule.RegenMode
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.rm.kernel.util.PktClock
 import kotlinx.coroutines.launch
 
 data class ConfirmRegenerate(val mode: RegenMode, val prompt: String)
@@ -41,7 +43,8 @@ class TodayViewModel : ViewModel() {
     private val _state = MutableStateFlow(TodayUiState())
     val state: StateFlow<TodayUiState> = _state.asStateFlow()
 
-    private var lastFetchMillis = 0L
+    /** PKT minute of day at which the schedule on screen was fetched; used to notice a prayer time passing. */
+    private var fetchedAtMinute: Int? = null
 
     init {
         refresh()
@@ -53,15 +56,42 @@ class TodayViewModel : ViewModel() {
         viewModelScope.launch { load() }
     }
 
-    /** Called when the screen comes back to the foreground. */
-    fun refreshIfStale() {
-        if (System.currentTimeMillis() - lastFetchMillis > STALE_AFTER_MILLIS) refresh()
+    /**
+     * Called as the PKT clock moves. If a prayer time has passed since the
+     * schedule was fetched, the server's "current prayer window" is out of
+     * date, so fetch again.
+     */
+    fun onMinuteTick(nowMinutes: Int) {
+        val state = _state.value
+        val schedule = state.schedule ?: return
+        if (state.fromCache || state.refreshing) return
+        val fetchedAt = fetchedAtMinute ?: return
+        if (crossedPrayerTime(schedule.prayerTimes.values, fetchedAt, nowMinutes)) refresh()
+    }
+
+    /**
+     * Called every time the app comes back to the foreground. Items finished
+     * on the website (the adhkar) become done on the server while the app is
+     * in the background, so the schedule is always fetched again here.
+     */
+    fun refreshOnResume() {
+        refresh()
+    }
+
+    fun showMessage(text: String) {
+        _state.update { it.copy(message = text) }
     }
 
     private suspend fun load() {
         when (val result = ScheduleRepository.load()) {
             is LoadResult.Fresh -> {
-                lastFetchMillis = result.fetchedAtMillis
+                // Something that was not done is done now without a tap here (finished on the
+                // website): the server has updated scores, so refresh them too.
+                val tasksBefore = _state.value.schedule?.tasks
+                if (hasNewlyDone(tasksBefore, result.schedule.tasks, { it.id }, { it.status })) {
+                    ScoresRepository.requestRefresh()
+                }
+                fetchedAtMinute = PktClock.nowMinutes()
                 _state.update {
                     it.copy(
                         initialLoading = false,
@@ -96,10 +126,20 @@ class TodayViewModel : ViewModel() {
         if (current.fromCache || current.pending.containsKey(task.id)) return
         val before = current.schedule?.tasks?.firstOrNull { it.id == task.id } ?: return
 
+        // Open is handled by the screen (it opens the website); it is never a status change.
+        if (action == TaskAction.Open) return
+
+        // Items finished on the website are never sent a done request, whatever the caller asks for.
+        if (action == TaskAction.Done && !before.href.isNullOrBlank()) {
+            _state.update { it.copy(message = "This item is finished on the website.") }
+            return
+        }
+
         val target = when (action) {
             TaskAction.Done -> "done"
             TaskAction.Skip -> "skipped"
             TaskAction.Undo -> "pending"
+            TaskAction.Open -> return
         }
 
         // Optimistic: show the new status immediately.
@@ -115,15 +155,26 @@ class TodayViewModel : ViewModel() {
                 is StatusResult.Ok -> {
                     // Adopt the server's word on the status, if it gave one.
                     val confirmed = result.serverStatus ?: target
+                    val syncNotice = if (result.faithSync == "failed") {
+                        "Saved, but the Faith log did not update. Pull down to check."
+                    } else {
+                        null
+                    }
                     _state.update {
                         it.copy(
                             schedule = it.schedule?.updateTask(task.id) { t -> t.copy(status = confirmed) },
-                            pending = it.pending - task.id
+                            pending = it.pending - task.id,
+                            message = syncNotice ?: it.message
                         )
                     }
                     persistCache()
+                    // Done and Undo change scores on the server straight away (Faith items), so refresh them.
+                    if (action == TaskAction.Done || action == TaskAction.Undo) {
+                        ScoresRepository.requestRefresh()
+                    }
                 }
-                StatusResult.Locked -> rollback(before, "This item is locked and cannot be changed.")
+                is StatusResult.Locked ->
+                    rollback(before, result.message ?: "This item cannot be changed.")
                 is StatusResult.Failed -> rollback(before, result.message)
             }
         }
@@ -186,10 +237,6 @@ class TodayViewModel : ViewModel() {
 
     fun consumeMessage() {
         _state.update { it.copy(message = null) }
-    }
-
-    private companion object {
-        const val STALE_AFTER_MILLIS = 2 * 60 * 1000L
     }
 }
 

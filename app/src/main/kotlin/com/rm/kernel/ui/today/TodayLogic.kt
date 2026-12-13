@@ -15,7 +15,7 @@ fun parseHm(text: String?): Int? {
     return hours * 60 + minutes
 }
 
-enum class TaskAction { Done, Skip, Undo }
+enum class TaskAction { Done, Skip, Undo, Open }
 
 /**
  * Which buttons an item shows.
@@ -24,6 +24,9 @@ enum class TaskAction { Done, Skip, Undo }
  *   (the server answers 409 if you try).
  * - Prayers get Done and Undo only, never Skip.
  * - Every other item gets Done, Skip and Undo.
+ * - An item with a web link ([hasHref], the adhkar) gets Open in place of
+ *   Done: it is finished on the website, where the server marks it done, so
+ *   the app must never send a done request for it. Skip stays.
  * - Undo moves a done or skipped item back to pending, so it only appears
  *   for those two statuses.
  * - Nothing is offered while showing the offline cache (read-only), and an
@@ -34,15 +37,64 @@ fun availableActions(
     type: String,
     locked: Boolean,
     status: String,
-    readOnly: Boolean
+    readOnly: Boolean,
+    hasHref: Boolean = false
 ): List<TaskAction> {
     if (readOnly || locked || kind == "commitment") return emptyList()
     val isPrayer = kind == "prayer" || type == "prayer"
     return when (status) {
         "done", "skipped" -> listOf(TaskAction.Undo)
-        "pending", "missed", "rescheduled" ->
-            if (isPrayer) listOf(TaskAction.Done) else listOf(TaskAction.Done, TaskAction.Skip)
+        "pending", "missed", "rescheduled" -> {
+            val actions = if (isPrayer) listOf(TaskAction.Done) else listOf(TaskAction.Done, TaskAction.Skip)
+            if (hasHref) actions.map { if (it == TaskAction.Done) TaskAction.Open else it } else actions
+        }
         else -> emptyList()
+    }
+}
+
+/**
+ * The full address for an item's relative web path: the backend base URL
+ * plus [href]. Returns null unless the result is an https address on the
+ * same host as the base URL, so a malformed or hostile value can never send
+ * the user to another site. Only a path that starts with a single "/" is accepted.
+ */
+fun buildOpenUrl(baseUrl: String, href: String?): String? {
+    val path = href?.trim().orEmpty()
+    if (path.isEmpty() || !path.startsWith("/") || path.startsWith("//")) return null
+    return try {
+        val base = java.net.URI(baseUrl.trim().trimEnd('/'))
+        val full = java.net.URI(baseUrl.trim().trimEnd('/') + path)
+        val sameHost = base.host != null && full.host != null && full.host.equals(base.host, ignoreCase = true)
+        if (full.scheme == "https" && sameHost && full.userInfo == null) full.toString() else null
+    } catch (e: java.net.URISyntaxException) {
+        null
+    }
+}
+
+/**
+ * Makes the planner's machine-readable drop reason readable. "no-window"
+ * means it found no free time slot for the item. Any other text is left
+ * exactly as the server sent it.
+ */
+fun friendlyReason(text: String?): String? {
+    if (text == null) return null
+    val token = "no-window"
+    if (text.trim().equals(token, ignoreCase = true)) return "No free time window today"
+    return text.replace(token, "no free time window today", ignoreCase = true)
+}
+
+/**
+ * True if an item that was not done before is done now: something finished
+ * elsewhere (for example on the website), so scores may have changed. Items
+ * that are new, for example after a replan, do not count, and neither does
+ * the first load ([before] is null).
+ */
+fun <T> hasNewlyDone(before: List<T>?, after: List<T>, idOf: (T) -> String, statusOf: (T) -> String): Boolean {
+    if (before == null) return false
+    val previous = before.associate { idOf(it) to statusOf(it) }
+    return after.any { item ->
+        val old = previous[idOf(item)]
+        statusOf(item) == "done" && old != null && old != "done"
     }
 }
 
@@ -73,54 +125,55 @@ fun <T> groupConsecutive(items: List<T>, labelOf: (T) -> String): List<Pair<Stri
     return groups
 }
 
-data class PrayerState<T>(
-    /** The prayer whose window contains "now", if any. */
-    val current: T?,
-    /** The end of the current window in minutes since midnight. */
-    val currentUntilMin: Int?,
-    /** The first prayer that starts after "now", if any. */
-    val next: T?,
-    val nextStartMin: Int?
-)
+/**
+ * The prayer a window written "Asr [arrow] Maghrib" starts at ("Asr"), taken from the
+ * server's `currentPrayerWindow`. Windows with no prayer at the start
+ * ("Before Fajr", "After Isha") and a missing window give null, because
+ * there is no prayer item to highlight then.
+ */
+fun windowStartName(window: String?): String? {
+    val text = window?.trim().orEmpty()
+    if (text.isEmpty()) return null
+    val parts = text.split("\u2192", "->").map { it.trim() }
+    if (parts.size < 2) return null
+    return parts[0].ifBlank { null }
+}
 
-private data class PrayerSlot<T>(val item: T, val start: Int, val until: Int?)
+/** Whether a schedule item is the prayer called [name]: its time label matches, or one word of its title does. */
+fun isPrayerNamed(name: String?, timeLabel: String, title: String): Boolean {
+    if (name.isNullOrBlank()) return false
+    if (timeLabel.trim().equals(name.trim(), ignoreCase = true)) return true
+    return title.split(" ", "-", "\u00B7").any { it.trim().equals(name.trim(), ignoreCase = true) }
+}
+
+data class NextPrayer(val name: String, val minutes: Int)
 
 /**
- * Works out the current and next prayer from the schedule's own prayer items.
- *
- * A prayer's window runs from its start time to its on-time-until time. If
- * that is missing it runs until the next prayer starts, or the end of the
- * day for the last one. When several windows contain "now" the one that
- * started latest wins.
+ * The first entry of the server's `prayerTimes` map (masjid-adjusted
+ * "HH:MM", possibly partial) that starts after [nowMin]. Entries whose value
+ * is not a valid time are skipped. The key is shown as the name with its
+ * first letter capitalised.
  */
-fun <T> prayerState(
-    items: List<T>,
-    isPrayer: (T) -> Boolean,
-    startOf: (T) -> String?,
-    untilOf: (T) -> String?,
-    nowMin: Int
-): PrayerState<T> {
-    val slots = items.filter(isPrayer)
-        .mapNotNull { item ->
-            val start = parseHm(startOf(item)) ?: return@mapNotNull null
-            PrayerSlot(item, start, parseHm(untilOf(item)))
-        }
-        .sortedBy { it.start }
-
-    val windows = slots.mapIndexed { index, slot ->
-        val end = slot.until ?: slots.getOrNull(index + 1)?.start ?: (24 * 60 - 1)
-        slot to end
+fun nextPrayer(times: Map<String, String>, nowMin: Int): NextPrayer? =
+    times.mapNotNull { (key, value) ->
+        val minutes = parseHm(value) ?: return@mapNotNull null
+        if (key.isBlank()) null else NextPrayer(key.trim().replaceFirstChar { it.uppercase() }, minutes)
     }
+        .sortedBy { it.minutes }
+        .firstOrNull { it.minutes > nowMin }
 
-    val current = windows.lastOrNull { (slot, end) -> nowMin >= slot.start && nowMin <= end }
-    val next = slots.firstOrNull { it.start > nowMin }
-
-    return PrayerState(
-        current = current?.first?.item,
-        currentUntilMin = current?.second,
-        next = next?.item,
-        nextStartMin = next?.start
-    )
+/**
+ * True if any prayer time falls after [fromMin] and at or before [toMin]:
+ * the server's "current window" has changed since the schedule was fetched
+ * and it is worth fetching again. A clock that went backwards (midnight)
+ * never counts.
+ */
+fun crossedPrayerTime(times: Collection<String>, fromMin: Int, toMin: Int): Boolean {
+    if (toMin <= fromMin) return false
+    return times.any { value ->
+        val minutes = parseHm(value)
+        minutes != null && minutes > fromMin && minutes <= toMin
+    }
 }
 
 /** Minutes since midnight to "HH:MM". Built by hand so device locale digits (for example Arabic-Indic) never appear. */

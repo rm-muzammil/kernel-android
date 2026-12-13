@@ -77,9 +77,10 @@ fun TaskCard(
             modifier = Modifier.padding(top = 6.dp)
         )
 
-        if (task.description.isNotBlank()) {
+        val description = friendlyReason(task.description).orEmpty()
+        if (description.isNotBlank()) {
             Text(
-                text = task.description,
+                text = description,
                 style = TextStyle(color = TextMuted, fontSize = 12.sp),
                 modifier = Modifier.padding(top = 2.dp)
             )
@@ -151,6 +152,14 @@ private fun ActionButton(action: TaskAction, enabled: Boolean, onClick: () -> Un
         ) {
             Text("Done", color = Color(0xFF09090B), fontSize = 13.sp)
         }
+        TaskAction.Open -> Button(
+            onClick = onClick,
+            enabled = enabled,
+            contentPadding = padding,
+            colors = ButtonDefaults.buttonColors(containerColor = BrandGreen)
+        ) {
+            Text("Open", color = Color(0xFF09090B), fontSize = 13.sp)
+        }
         TaskAction.Skip -> OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = padding) {
             Text("Skip", color = TextPrimary, fontSize = 13.sp)
         }
@@ -174,7 +183,7 @@ private fun provinceColor(slug: String): Color = when (slug.lowercase()) {
 
 private fun provinceLabel(slug: String): String = when (slug.lowercase()) {
     "" -> ""
-    "sk" -> "Kernel"
+    "sk" -> "Learning"
     else -> slug.replaceFirstChar { it.uppercase() }
 }
 

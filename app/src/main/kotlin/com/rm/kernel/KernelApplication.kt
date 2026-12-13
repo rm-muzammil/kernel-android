@@ -4,6 +4,7 @@ import android.app.Application
 import com.rm.kernel.auth.SessionManager
 import com.rm.kernel.auth.TokenManager
 import com.rm.kernel.config.BaseUrlProvider
+import com.rm.kernel.util.AppForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,6 +28,7 @@ class KernelApplication : Application() {
         super.onCreate()
         AppContext.init(this)
         SessionManager.init(this)
+        AppForeground.init(this)
 
         // Load the stored token and base URL from disk off the main thread so
         // that the first network request (including a widget refresh in a
