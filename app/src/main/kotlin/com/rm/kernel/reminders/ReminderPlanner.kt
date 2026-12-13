@@ -30,7 +30,8 @@ data class PlannedReminder(
     val title: String,
     val channel: ReminderChannel,
     val triggerTimeMillis: Long,
-    val isSnoozed: Boolean = false
+    val isSnoozed: Boolean = false,
+    val description: String? = null
 )
 
 object ReminderPlanner {
@@ -88,7 +89,8 @@ object ReminderPlanner {
                     title = task.title,
                     channel = channel,
                     triggerTimeMillis = triggerMillis,
-                    isSnoozed = snoozedAt != null
+                    isSnoozed = snoozedAt != null,
+                    description = task.description.takeIf { it.isNotBlank() }
                 )
             )
         }

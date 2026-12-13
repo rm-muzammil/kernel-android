@@ -41,6 +41,7 @@ object ScheduleCache {
             it[KEY_JSON] = json
             it[KEY_SAVED_AT] = savedAtMillis
         }
+        com.rm.kernel.reminders.ReminderAlarmScheduler.rebuild(AppContext.instance, schedule)
     }
 
     suspend fun clear() {
