@@ -61,8 +61,7 @@ data class ScheduledTask(
  * prayer name to "HH:MM" (possibly partial) and `currentPrayerWindow` its
  * description of where "now" falls ("Before Fajr", "Asr to Maghrib",
  * "After Isha", or none). The server also sends the same items pre-grouped
- * (visible, missed, upcoming, done, skipped, commitments, notes); the app
- * does not read those groups yet and renders from `tasks`.
+ * (visible, missed, upcoming, done, skipped, commitments, notes).
  */
 @Serializable
 data class ScheduleResponse(
@@ -73,7 +72,15 @@ data class ScheduleResponse(
     val generatedAt: String? = null,
     val tasks: List<ScheduledTask> = emptyList(),
     val prayerTimes: Map<String, String> = emptyMap(),
-    val currentPrayerWindow: String? = null
+    val currentPrayerWindow: String? = null,
+    /** Server-provided groups for rendering. Empty when not provided. */
+    val visible: List<ScheduledTask> = emptyList(),
+    val upcoming: List<ScheduledTask> = emptyList(),
+    val missed: List<ScheduledTask> = emptyList(),
+    val done: List<ScheduledTask> = emptyList(),
+    val skipped: List<ScheduledTask> = emptyList(),
+    val commitments: List<ScheduledTask> = emptyList(),
+    val notes: List<ScheduledTask> = emptyList()
 ) {
     fun updateTask(id: String, change: (ScheduledTask) -> ScheduledTask): ScheduleResponse =
         copy(tasks = tasks.map { if (it.id == id) change(it) else it })
@@ -100,6 +107,15 @@ fun parseSchedule(raw: String): ScheduleResponse? {
         }
     }
 
+    // Parse server-provided groups (optional, for rendering)
+    val visible = parseTaskList(root, "visible")
+    val upcoming = parseTaskList(root, "upcoming")
+    val missed = parseTaskList(root, "missed")
+    val done = parseTaskList(root, "done")
+    val skipped = parseTaskList(root, "skipped")
+    val commitments = parseTaskList(root, "commitments")
+    val notes = parseTaskList(root, "notes")
+
     val prayerTimes = (root["prayerTimes"] as? JsonObject)
         ?.mapNotNull { (name, value) ->
             val time = (value as? JsonPrimitive)?.contentOrNull?.trim()
@@ -119,8 +135,26 @@ fun parseSchedule(raw: String): ScheduleResponse? {
         generatedAt = (root["generatedAt"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
         tasks = tasks,
         prayerTimes = prayerTimes,
-        currentPrayerWindow = window
+        currentPrayerWindow = window,
+        visible = visible,
+        upcoming = upcoming,
+        missed = missed,
+        done = done,
+        skipped = skipped,
+        commitments = commitments,
+        notes = notes
     )
+}
+
+/** Parses a list of tasks from a JSON array field, dropping malformed items. */
+private fun parseTaskList(root: JsonObject, field: String): List<ScheduledTask> {
+    return (root[field] as? JsonArray).orEmpty().mapNotNull { element ->
+        try {
+            ApiJson.decodeFromJsonElement(ScheduledTask.serializer(), element)
+        } catch (e: Exception) {
+            null
+        }
+    }
 }
 
 /** The updated task from a PATCH response (`{"task": {...}}`), or null if the body has none. */

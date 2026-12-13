@@ -116,10 +116,28 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
     val schedule = state.schedule
     val isToday = PktClock.parseDate(schedule?.date) == PktClock.today()
 
-    val tasks = remember(schedule?.tasks) {
-        sortedForDisplay(schedule?.tasks.orEmpty(), { it.time }, { it.priority })
+    // Use server-provided groups when available, otherwise fall back to deriving from tasks
+    val (groups, usedServerGroups) = remember(schedule) {
+        if (schedule != null && schedule.visible.isNotEmpty()) {
+            // Server groups are present - use them in the order the web page shows
+            val serverGroups = listOf(
+                "Visible" to schedule.visible,
+                "Upcoming" to schedule.upcoming,
+                "Missed" to schedule.missed,
+                "Done" to schedule.done,
+                "Skipped" to schedule.skipped,
+                "Commitments" to schedule.commitments,
+                "Notes" to schedule.notes
+            ).filter { (_, list) -> list.isNotEmpty() }
+            serverGroups to true
+        } else {
+            // Fallback: derive groups from tasks by timeLabel
+            val tasks = sortedForDisplay(schedule?.tasks.orEmpty(), { it.time }, { it.priority })
+            val derivedGroups = groupConsecutive(tasks) { it.timeLabel }
+            derivedGroups to false
+        }
     }
-    val groups = remember(tasks) { groupConsecutive(tasks) { it.timeLabel } }
+
     // The server says where "now" falls ("Asr to Maghrib", "Before Fajr", ...). That text is
     // only meaningful for today's live schedule, not for an offline copy or another date.
     val window = if (isToday && !state.fromCache) schedule?.currentPrayerWindow else null
@@ -184,7 +202,7 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
                     }
                 }
 
-                tasks.isEmpty() -> item(key = "empty") {
+                groups.isEmpty() -> item(key = "empty") {
                     EmptyState(loadError = state.loadError)
                 }
 
@@ -197,6 +215,10 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
                         )
                     }
                     itemsIndexed(groupTasks, key = { index, task -> "task-$groupIndex-$index-${task.id}" }) { _, task ->
+                        val isCurrentPrayer = usedServerGroups.not() && windowName != null &&
+                            (task.kind == "prayer" || task.type == "prayer") &&
+                            isPrayerNamed(windowName, task.timeLabel, task.title)
+                        val dimmed = isToday && (parseHm(task.visibleAfter) ?: 0) > nowMinutes
                         TaskCard(
                             task = task,
                             actions = availableActions(
@@ -204,10 +226,8 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
                                 readOnly = state.fromCache,
                                 hasHref = !task.href.isNullOrBlank()
                             ),
-                            isCurrentPrayer = windowName != null &&
-                                (task.kind == "prayer" || task.type == "prayer") &&
-                                isPrayerNamed(windowName, task.timeLabel, task.title),
-                            dimmed = isToday && (parseHm(task.visibleAfter) ?: 0) > nowMinutes,
+                            isCurrentPrayer = isCurrentPrayer,
+                            dimmed = dimmed,
                             busy = state.pending.containsKey(task.id),
                             onAction = { action ->
                                 if (action == TaskAction.Open) openTask(task) else viewModel.onAction(task, action)
