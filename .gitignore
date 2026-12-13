@@ -10,3 +10,7 @@ local.properties
 captures/
 .cxx/
 .externalNativeBuild/
+
+api-samples.json
+
+api-samples.json
