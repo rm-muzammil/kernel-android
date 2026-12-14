@@ -9,13 +9,15 @@ import android.provider.Settings
 
 data class CustomSoundStatus(
     val prayersCustom: Boolean,
-    val tasksCustom: Boolean
+    val tasksCustom: Boolean,
+    val commitmentsCustom: Boolean
 )
 
 object NotificationChannels {
 
     private const val RAW_PRAYER_CHIME = "prayer_chime"
     private const val RAW_TASK_CHIME = "task_chime"
+    private const val RAW_COMMITMENT_CHIME = "commitment_chime"
 
     fun getChannelId(context: Context, channel: ReminderChannel): String {
         val version = ReminderPreferences.getChannelVersion(context, channel)
@@ -27,18 +29,22 @@ object NotificationChannels {
 
     fun areCustomSoundsActive(context: Context): CustomSoundStatus = CustomSoundStatus(
         prayersCustom = hasCustomSoundResource(context, RAW_PRAYER_CHIME),
-        tasksCustom = hasCustomSoundResource(context, RAW_TASK_CHIME)
+        tasksCustom = hasCustomSoundResource(context, RAW_TASK_CHIME),
+        commitmentsCustom = hasCustomSoundResource(context, RAW_COMMITMENT_CHIME)
     )
 
     fun hasCustomSound(context: Context, channel: ReminderChannel): Boolean = when (channel) {
         ReminderChannel.PRAYERS -> hasCustomSoundResource(context, RAW_PRAYER_CHIME)
         ReminderChannel.TASKS -> hasCustomSoundResource(context, RAW_TASK_CHIME)
-        ReminderChannel.COMMITMENTS -> false
+        ReminderChannel.COMMITMENTS -> hasCustomSoundResource(context, RAW_COMMITMENT_CHIME)
     }
 
     fun ensureChannels(context: Context) {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+        // Delete any old v1 channels before creating v2 channels
+        deleteOldChannels(notificationManager)
 
         ensureChannelWithSoundCheck(
             context = context,
@@ -60,7 +66,25 @@ object NotificationChannels {
             rawResourceName = RAW_TASK_CHIME
         )
 
-        ensureCommitmentsChannel(context, notificationManager)
+        ensureChannelWithSoundCheck(
+            context = context,
+            notificationManager = notificationManager,
+            channel = ReminderChannel.COMMITMENTS,
+            channelName = "Commitment Reminders",
+            channelDescription = "Lead time reminders for upcoming commitments",
+            importance = NotificationManager.IMPORTANCE_HIGH,
+            rawResourceName = RAW_COMMITMENT_CHIME
+        )
+    }
+
+    private fun deleteOldChannels(notificationManager: NotificationManager) {
+        // Delete old v1 channels that existed before the version bump
+        val oldChannelIds = listOf(
+            "prayers_v1",
+            "tasks_v1",
+            "commitments_v1"
+        )
+        oldChannelIds.forEach { notificationManager.deleteNotificationChannel(it) }
     }
 
     private fun ensureChannelWithSoundCheck(
@@ -98,7 +122,7 @@ object NotificationChannels {
 
         val audioAttributes = AudioAttributes.Builder()
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setUsage(AudioAttributes.USAGE_ALARM)
             .build()
 
         val notificationChannel = NotificationChannel(channelId, channelName, importance).apply {
@@ -107,30 +131,6 @@ object NotificationChannels {
             enableVibration(true)
         }
         notificationManager.createNotificationChannel(notificationChannel)
-    }
-
-    private fun ensureCommitmentsChannel(
-        context: Context,
-        notificationManager: NotificationManager
-    ) {
-        val version = ReminderPreferences.getChannelVersion(context, ReminderChannel.COMMITMENTS)
-        val channelId = formatChannelId(ReminderChannel.COMMITMENTS, version)
-        val channel = NotificationChannel(
-            channelId,
-            "Commitments",
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = "Lead time reminders for upcoming commitments"
-            setSound(
-                Settings.System.DEFAULT_NOTIFICATION_URI,
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                    .build()
-            )
-            enableVibration(true)
-        }
-        notificationManager.createNotificationChannel(channel)
     }
 
     private fun hasCustomSoundResource(context: Context, resName: String): Boolean {

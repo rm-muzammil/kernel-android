@@ -182,7 +182,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
             // Custom sound status
             Text(
-                text = "Custom sounds: ${if (customSoundStatus.prayersCustom) "Prayer chime active" else "Prayer using system default"} | ${if (customSoundStatus.tasksCustom) "Task chime active" else "Task using system default"}",
+                text = "Custom sounds: ${if (customSoundStatus.prayersCustom) "Prayer chime active" else "Prayer using system default"} | ${if (customSoundStatus.tasksCustom) "Task chime active" else "Task using system default"} | ${if (customSoundStatus.commitmentsCustom) "Commitment chime active" else "Commitment using system default"}",
                 style = TextStyle(color = TextMuted, fontSize = 11.sp),
                 modifier = Modifier.padding(top = 12.dp)
             )
