@@ -19,6 +19,10 @@ object NotificationChannels {
     private const val RAW_TASK_CHIME = "task_chime"
     private const val RAW_COMMITMENT_CHIME = "commitment_chime"
 
+    private const val MIN_PRAYERS_VERSION = 2
+    private const val MIN_TASKS_VERSION = 3
+    private const val MIN_COMMITMENTS_VERSION = 3
+
     fun getChannelId(context: Context, channel: ReminderChannel): String {
         val version = ReminderPreferences.getChannelVersion(context, channel)
         return formatChannelId(channel, version)
@@ -43,8 +47,11 @@ object NotificationChannels {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
-        // Delete any old v1 channels before creating v2 channels
         deleteOldChannels(notificationManager)
+
+        ensureMinChannelVersion(context, ReminderChannel.PRAYERS, MIN_PRAYERS_VERSION)
+        ensureMinChannelVersion(context, ReminderChannel.TASKS, MIN_TASKS_VERSION)
+        ensureMinChannelVersion(context, ReminderChannel.COMMITMENTS, MIN_COMMITMENTS_VERSION)
 
         ensureChannelWithSoundCheck(
             context = context,
@@ -53,7 +60,8 @@ object NotificationChannels {
             channelName = "Prayer Reminders",
             channelDescription = "Reminders for scheduled prayers",
             importance = NotificationManager.IMPORTANCE_HIGH,
-            rawResourceName = RAW_PRAYER_CHIME
+            rawResourceName = RAW_PRAYER_CHIME,
+            audioUsage = AudioAttributes.USAGE_ALARM
         )
 
         ensureChannelWithSoundCheck(
@@ -63,7 +71,8 @@ object NotificationChannels {
             channelName = "Task Reminders",
             channelDescription = "Reminders for scheduled tasks",
             importance = NotificationManager.IMPORTANCE_HIGH,
-            rawResourceName = RAW_TASK_CHIME
+            rawResourceName = RAW_TASK_CHIME,
+            audioUsage = AudioAttributes.USAGE_NOTIFICATION
         )
 
         ensureChannelWithSoundCheck(
@@ -73,16 +82,29 @@ object NotificationChannels {
             channelName = "Commitment Reminders",
             channelDescription = "Lead time reminders for upcoming commitments",
             importance = NotificationManager.IMPORTANCE_HIGH,
-            rawResourceName = RAW_COMMITMENT_CHIME
+            rawResourceName = RAW_COMMITMENT_CHIME,
+            audioUsage = AudioAttributes.USAGE_NOTIFICATION
         )
     }
 
+    private fun ensureMinChannelVersion(
+        context: Context,
+        channel: ReminderChannel,
+        minVersion: Int
+    ) {
+        val current = ReminderPreferences.getChannelVersion(context, channel)
+        if (current < minVersion) {
+            ReminderPreferences.setChannelVersion(context, channel, minVersion)
+        }
+    }
+
     private fun deleteOldChannels(notificationManager: NotificationManager) {
-        // Delete old v1 channels that existed before the version bump
         val oldChannelIds = listOf(
             "prayers_v1",
             "tasks_v1",
-            "commitments_v1"
+            "tasks_v2",
+            "commitments_v1",
+            "commitments_v2"
         )
         oldChannelIds.forEach { notificationManager.deleteNotificationChannel(it) }
     }
@@ -94,18 +116,17 @@ object NotificationChannels {
         channelName: String,
         channelDescription: String,
         importance: Int,
-        rawResourceName: String
+        rawResourceName: String,
+        audioUsage: Int
     ) {
         val currentHasSound = hasCustomSoundResource(context, rawResourceName)
         val lastSoundState = ReminderPreferences.getLastCustomSoundState(context, channel)
         var version = ReminderPreferences.getChannelVersion(context, channel)
 
         if (lastSoundState == null) {
-            // First initialization
             ReminderPreferences.setLastCustomSoundState(context, channel, currentHasSound)
             ReminderPreferences.setChannelVersion(context, channel, version)
         } else if (lastSoundState != currentHasSound) {
-            // Sound availability changed! Delete old channel and bump version
             val oldChannelId = formatChannelId(channel, version)
             notificationManager.deleteNotificationChannel(oldChannelId)
             version += 1
@@ -122,7 +143,7 @@ object NotificationChannels {
 
         val audioAttributes = AudioAttributes.Builder()
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setUsage(audioUsage)
             .build()
 
         val notificationChannel = NotificationChannel(channelId, channelName, importance).apply {
