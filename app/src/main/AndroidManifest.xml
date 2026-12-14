@@ -37,8 +37,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".reminders.NotificationActionReceiver"
+            android:exported="false" />
 
         <!-- Widget 1: Life Score (2x2, small) -->
         <receiver

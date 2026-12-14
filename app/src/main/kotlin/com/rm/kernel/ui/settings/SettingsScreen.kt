@@ -1,5 +1,6 @@
 package com.rm.kernel.ui.settings
 
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rm.kernel.BuildConfig
+import com.rm.kernel.reminders.ReminderChannel
+import com.rm.kernel.reminders.ReminderPreferences
 import com.rm.kernel.ui.theme.BrandGreen
 import com.rm.kernel.ui.theme.Card
 import com.rm.kernel.ui.theme.TextMuted
@@ -46,6 +50,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     val message by viewModel.message.collectAsStateWithLifecycle()
     val testing by viewModel.testing.collectAsStateWithLifecycle()
     val testResult by viewModel.testResult.collectAsStateWithLifecycle()
+    val channelSettings by viewModel.channelSettings.collectAsStateWithLifecycle()
+    val customSoundStatus by viewModel.customSoundStatus.collectAsStateWithLifecycle()
+    val notificationPermissionGranted by viewModel.notificationPermissionGranted.collectAsStateWithLifecycle()
+    val exactAlarmsAllowed by viewModel.exactAlarmsAllowed.collectAsStateWithLifecycle()
+    val batteryOptimizationIgnored by viewModel.batteryOptimizationIgnored.collectAsStateWithLifecycle()
 
     // Re-seeded whenever the saved value changes (save, reset, first load).
     var urlField by remember(savedUrl) { mutableStateOf(savedUrl) }
@@ -127,6 +136,88 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             }
         }
 
+        SectionTitle("Reminders", topPadding = 20.dp)
+        SectionCard {
+            // Channel toggles
+            ChannelToggleRow(
+                label = "Prayers",
+                enabled = channelSettings.prayersEnabled,
+                onChange = { viewModel.setChannelEnabled(ReminderChannel.PRAYERS, it) }
+            )
+            ChannelToggleRow(
+                label = "Tasks",
+                enabled = channelSettings.tasksEnabled,
+                onChange = { viewModel.setChannelEnabled(ReminderChannel.TASKS, it) }
+            )
+            ChannelToggleRow(
+                label = "Commitments",
+                enabled = channelSettings.commitmentsEnabled,
+                onChange = { viewModel.setChannelEnabled(ReminderChannel.COMMITMENTS, it) }
+            )
+
+            // Test notification buttons
+            Row(
+                modifier = Modifier.padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { viewModel.sendTestNotification(ReminderChannel.PRAYERS) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Test Prayer", color = TextPrimary)
+                }
+                OutlinedButton(
+                    onClick = { viewModel.sendTestNotification(ReminderChannel.TASKS) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Test Task", color = TextPrimary)
+                }
+                OutlinedButton(
+                    onClick = { viewModel.sendTestNotification(ReminderChannel.COMMITMENTS) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Test Commitment", color = TextPrimary)
+                }
+            }
+
+            // Custom sound status
+            Text(
+                text = "Custom sounds: ${if (customSoundStatus.prayersCustom) "Prayer chime active" else "Prayer using system default"} | ${if (customSoundStatus.tasksCustom) "Task chime active" else "Task using system default"}",
+                style = TextStyle(color = TextMuted, fontSize = 11.sp),
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+
+        SectionTitle("System Permissions", topPadding = 20.dp)
+        SectionCard {
+            PermissionStatusRow(
+                label = "Notifications",
+                granted = notificationPermissionGranted,
+                onFix = { viewModel.openNotificationSettings() },
+                fixLabel = "Open settings"
+            )
+            PermissionStatusRow(
+                label = "Exact alarms",
+                granted = exactAlarmsAllowed,
+                onFix = { viewModel.openExactAlarmSettings() },
+                fixLabel = "Allow exact alarms"
+            )
+            PermissionStatusRow(
+                label = "Battery optimization",
+                granted = batteryOptimizationIgnored,
+                onFix = { viewModel.openBatteryOptimizationSettings() },
+                fixLabel = "Set to Unrestricted"
+            )
+        }
+
+        SectionTitle("OPPO / ColorOS", topPadding = 20.dp)
+        SectionCard {
+            Text(
+                text = "On OPPO/ColorOS devices, enable Auto-start and set Battery usage to Unrestricted for this app so background refreshes and alarms are not killed.",
+                style = TextStyle(color = TextSecondary, fontSize = 12.sp)
+            )
+        }
+
         if (BuildConfig.DEBUG) {
             SectionTitle("Debug", topPadding = 20.dp)
             SectionCard {
@@ -170,6 +261,68 @@ private fun SectionCard(content: @Composable () -> Unit) {
             .padding(16.dp)
     ) {
         content()
+    }
+}
+
+@Composable
+private fun ChannelToggleRow(
+    label: String,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, style = TextStyle(color = TextPrimary, fontSize = 14.sp))
+        Switch(
+            checked = enabled,
+            onCheckedChange = onChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = BrandGreen,
+                checkedTrackColor = BrandGreen.copy(alpha = 0.3f),
+                uncheckedThumbColor = TextMuted,
+                uncheckedTrackColor = TextMuted.copy(alpha = 0.3f)
+            )
+        )
+    }
+}
+
+@Composable
+private fun PermissionStatusRow(
+    label: String,
+    granted: Boolean,
+    onFix: () -> Unit,
+    fixLabel: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.size(12.dp)
+                    .background(
+                        if (granted) BrandGreen else Color(0xFFEF4444),
+                        RoundedCornerShape(6.dp)
+                    )
+            )
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(start = 8.dp))
+            Text(text = label, style = TextStyle(color = TextPrimary, fontSize = 14.sp))
+        }
+        if (!granted) {
+            OutlinedButton(onClick = onFix) {
+                Text(fixLabel, color = TextPrimary)
+            }
+        } else {
+            Text(text = "Granted", style = TextStyle(color = BrandGreen, fontSize = 12.sp))
+        }
     }
 }
 

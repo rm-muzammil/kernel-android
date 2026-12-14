@@ -42,7 +42,7 @@ object ReminderAlarmScheduler {
         // Schedule planned reminders
         for (planned in plannedList) {
             val reqCode = planned.taskId.hashCode()
-            scheduleAlarm(context, alarmManager, planned, reqCode)
+            scheduleAlarm(context, alarmManager, planned, reqCode, schedule)
             newActiveAlarms[planned.taskId] = reqCode
         }
 
@@ -60,13 +60,19 @@ object ReminderAlarmScheduler {
         context: Context,
         alarmManager: AlarmManager,
         planned: PlannedReminder,
-        requestCode: Int
+        requestCode: Int,
+        schedule: ScheduleResponse
     ) {
+        // Find the original task to get href and kind
+        val task = schedule.findTask(planned.taskId)
+
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(AlarmReceiver.EXTRA_TASK_ID, planned.taskId)
             putExtra(AlarmReceiver.EXTRA_TITLE, planned.title)
             putExtra(AlarmReceiver.EXTRA_DESCRIPTION, planned.description)
             putExtra(AlarmReceiver.EXTRA_CHANNEL, planned.channel.name)
+            task?.href?.let { putExtra(AlarmReceiver.EXTRA_HREF, it) }
+            task?.kind?.let { putExtra(AlarmReceiver.EXTRA_KIND, it) }
         }
 
         val pendingIntent = PendingIntent.getBroadcast(

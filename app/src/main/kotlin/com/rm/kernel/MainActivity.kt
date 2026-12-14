@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.rm.kernel.reminders.NotificationChannels
+import com.rm.kernel.reminders.ReminderNotifier
 import com.rm.kernel.ui.AppRoot
 import com.rm.kernel.ui.theme.KernelTheme
 
@@ -38,10 +39,23 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Handle "Open" action from notification
+        handleOpenUrlIntent(intent)
+
         setContent {
             KernelTheme {
                 AppRoot()
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenUrlIntent(intent)
+    }
+
+    private fun handleOpenUrlIntent(intent: android.content.Intent?) {
+        intent?.let { ReminderNotifier.handleOpenUrlIntent(this, it) }
     }
 }

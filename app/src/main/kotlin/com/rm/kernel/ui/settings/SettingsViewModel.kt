@@ -1,5 +1,12 @@
 package com.rm.kernel.ui.settings
 
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rm.kernel.AppContext
@@ -8,6 +15,12 @@ import com.rm.kernel.auth.TokenManager
 import com.rm.kernel.config.BaseUrlProvider
 import com.rm.kernel.data.NetResult
 import com.rm.kernel.data.ApiClient
+import com.rm.kernel.reminders.CustomSoundStatus
+import com.rm.kernel.reminders.NotificationChannels
+import com.rm.kernel.reminders.ReminderAlarmScheduler
+import com.rm.kernel.reminders.ReminderChannel
+import com.rm.kernel.reminders.ReminderNotifier
+import com.rm.kernel.reminders.ReminderPreferences
 import com.rm.kernel.widget.WidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +43,28 @@ class SettingsViewModel : ViewModel() {
 
     private val _testResult = MutableStateFlow<String?>(null)
     val testResult: StateFlow<String?> = _testResult.asStateFlow()
+
+    // Reminder channel settings
+    private val _channelSettings = MutableStateFlow(ReminderPreferences.getChannelSettings(AppContext.instance))
+    val channelSettings: StateFlow<com.rm.kernel.reminders.ReminderChannelSettings> = _channelSettings.asStateFlow()
+
+    // Custom sound status
+    private val _customSoundStatus = MutableStateFlow(NotificationChannels.areCustomSoundsActive(AppContext.instance))
+    val customSoundStatus: StateFlow<CustomSoundStatus> = _customSoundStatus.asStateFlow()
+
+    // System permission statuses
+    private val _notificationPermissionGranted = MutableStateFlow(false)
+    val notificationPermissionGranted: StateFlow<Boolean> = _notificationPermissionGranted.asStateFlow()
+
+    private val _exactAlarmsAllowed = MutableStateFlow(false)
+    val exactAlarmsAllowed: StateFlow<Boolean> = _exactAlarmsAllowed.asStateFlow()
+
+    private val _batteryOptimizationIgnored = MutableStateFlow(false)
+    val batteryOptimizationIgnored: StateFlow<Boolean> = _batteryOptimizationIgnored.asStateFlow()
+
+    init {
+        refreshPermissionStatuses()
+    }
 
     fun saveBaseUrl(input: String) {
         viewModelScope.launch {
@@ -95,5 +130,87 @@ class SettingsViewModel : ViewModel() {
         } catch (e: Exception) {
             // Cosmetic only: the widgets also refresh on their own schedule.
         }
+    }
+
+    // --- Reminder Channel Settings ---
+
+    fun setChannelEnabled(channel: ReminderChannel, enabled: Boolean) {
+        ReminderPreferences.setChannelEnabled(AppContext.instance, channel, enabled)
+        _channelSettings.value = ReminderPreferences.getChannelSettings(AppContext.instance)
+        ReminderAlarmScheduler.rebuildFromCache(AppContext.instance)
+    }
+
+    fun sendTestNotification(channel: ReminderChannel) {
+        val context = AppContext.instance
+        val (title, description) = when (channel) {
+            ReminderChannel.PRAYERS -> "Test Prayer" to "This is a test prayer reminder"
+            ReminderChannel.TASKS -> "Test Task" to "This is a test task reminder"
+            ReminderChannel.COMMITMENTS -> "Test Commitment" to "This is a test commitment reminder"
+        }
+        ReminderNotifier.showNotification(
+            context = context,
+            taskId = "test_${channel.name.lowercase()}_${System.currentTimeMillis()}",
+            title = title,
+            description = description,
+            channel = channel
+        )
+    }
+
+    // --- System Permission Status ---
+
+    fun refreshPermissionStatuses() {
+        val context = AppContext.instance
+
+        // Notification permission
+        val notificationGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else {
+            true // Pre-Android 13 doesn't have this permission
+        }
+        _notificationPermissionGranted.value = notificationGranted
+
+        // Exact alarms permission
+        val exactAlarms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+        _exactAlarmsAllowed.value = exactAlarms
+
+        // Battery optimization
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val batteryIgnored = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+        _batteryOptimizationIgnored.value = batteryIgnored
+
+        // Custom sound status
+        _customSoundStatus.value = NotificationChannels.areCustomSoundsActive(context)
+    }
+
+    fun openNotificationSettings() {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, AppContext.instance.packageName)
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        AppContext.instance.startActivity(intent)
+    }
+
+    fun openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.fromParts("package", AppContext.instance.packageName, null)
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            AppContext.instance.startActivity(intent)
+        }
+    }
+
+    fun openBatteryOptimizationSettings() {
+        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+            data = Uri.fromParts("package", AppContext.instance.packageName, null)
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        AppContext.instance.startActivity(intent)
     }
 }
