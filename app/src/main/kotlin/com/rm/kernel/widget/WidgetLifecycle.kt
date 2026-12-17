@@ -6,10 +6,10 @@ import android.content.Context
 import com.rm.kernel.worker.RefreshWorker
 
 /**
- * Because there are 4 separate widget providers, `onDisabled` on any single
+ * Because there are separate widget providers, `onDisabled` on any single
  * one only fires when the *last instance of that provider* is removed — not
- * when every Kernel widget is gone. This checks across all 4 before cancelling
- * the shared periodic refresh job.
+ * when every Kernel widget is gone. This checks across all providers before
+ * cancelling the shared periodic refresh job.
  */
 internal object WidgetLifecycle {
 
@@ -17,7 +17,9 @@ internal object WidgetLifecycle {
         LifeScoreWidgetReceiver::class.java,
         ProvinceOverviewWidgetReceiver::class.java,
         FaithDetailWidgetReceiver::class.java,
-        DailyVerseWidgetReceiver::class.java
+        DailyVerseWidgetReceiver::class.java,
+        HeroTodayWidgetReceiver::class.java,
+        DashboardAnalysisWidgetReceiver::class.java
     )
 
     fun onAnyWidgetEnabled(context: Context) {

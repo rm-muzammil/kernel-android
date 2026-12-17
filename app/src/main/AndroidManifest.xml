@@ -45,6 +45,32 @@
             android:name=".reminders.NotificationActionReceiver"
             android:exported="false" />
 
+        <!-- Hero Today (4x2, resizable to 4x1) -->
+        <receiver
+            android:name=".widget.HeroTodayWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_hero_today_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hero_today_widget_info" />
+        </receiver>
+
+        <!-- Dashboard Analysis (4x2) -->
+        <receiver
+            android:name=".widget.DashboardAnalysisWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_dashboard_analysis_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/dashboard_analysis_widget_info" />
+        </receiver>
+
         <!-- Widget 1: Life Score (2x2, small) -->
         <receiver
             android:name=".widget.LifeScoreWidgetReceiver"
