@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class ScoresState(
@@ -41,6 +43,7 @@ object ScoresRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val running = AtomicBoolean(false)
+    private val refreshMutex = Mutex()
 
     @Volatile
     private var rerunRequested = false
@@ -73,12 +76,20 @@ object ScoresRepository {
         if (fetchedAt == null || System.currentTimeMillis() - fetchedAt > maxAgeMillis) requestRefresh()
     }
 
+    suspend fun refreshNow() {
+        refreshOnce()
+    }
+
     /** Forget everything in memory (sign-out). */
     fun reset() {
         _state.value = ScoresState()
     }
 
-    private suspend fun refreshOnce() {
+    private suspend fun refreshOnce() = refreshMutex.withLock {
+        refreshLocked()
+    }
+
+    private suspend fun refreshLocked() {
         _state.update { it.copy(refreshing = true) }
 
         // Show the saved copy straight away if there is nothing on screen yet.

@@ -31,7 +31,15 @@ data class LifeScoreSummary(
     val characterScore: Double?,
     val missionScore: Double?,
     val isoWeek: String?
-)
+) {
+    fun faithScore(): Int? = dimensions
+        .firstOrNull { it.slug.equals("faith", ignoreCase = true) }
+        ?.score
+        ?.toBoundedScore()
+}
+
+private fun Double.toBoundedScore(): Int? =
+    takeIf { isFinite() }?.toInt()?.coerceIn(0, 100)
 
 /** One entry of GET /api/provinces. Inactive provinces are included by the server, carrying stale data. */
 data class ProvinceSummary(
@@ -59,6 +67,34 @@ data class Guidance(
     val specialDay: String?,
     val actionItems: List<String>,
     val generatedAt: String?
+)
+
+/** GET /api/streak. */
+data class PrayerStreak(
+    val date: String,
+    val current: Int,
+    val longest: Int,
+    val todayQualified: Boolean,
+    val todayPrayersDone: Int,
+    val rule: String,
+    val freeze: StreakFreeze,
+    val week: List<StreakWeekDay>,
+    val updatedAt: String,
+    /** True when this streak was generated locally because the endpoint is not deployed. */
+    val isMock: Boolean = false
+)
+
+data class StreakFreeze(
+    val balance: Int,
+    val max: Int,
+    val earnedEvery: Int,
+    val usedToday: Boolean
+)
+
+data class StreakWeekDay(
+    val date: String,
+    val weekday: String,
+    val status: String
 )
 
 // ---- field readers (all return null instead of throwing) ----
@@ -178,5 +214,41 @@ fun parseGuidance(raw: String): Guidance? {
         specialDay = describe(root["specialDay"]),
         actionItems = (root["actionItems"] as? JsonArray).orEmpty().mapNotNull { describe(it) },
         generatedAt = root["generatedAt"].text()
+    )
+}
+
+fun parseStreak(raw: String): PrayerStreak? {
+    val root = parseObject(raw) ?: return null
+
+    val freezeObj = root["freeze"] as? JsonObject ?: return null
+    val freeze = StreakFreeze(
+        balance = freezeObj["balance"].integer() ?: return null,
+        max = freezeObj["max"].integer() ?: return null,
+        earnedEvery = freezeObj["earnedEvery"].integer() ?: return null,
+        usedToday = freezeObj["usedToday"].flag() ?: return null
+    )
+
+    val weekItems = root["week"] as? JsonArray ?: return null
+    if (weekItems.size != 7) return null
+    val validStatuses = setOf("qualified", "frozen", "missed", "today", "upcoming")
+    val week = weekItems.map { entry ->
+        val item = entry as? JsonObject ?: return null
+        val date = item["date"].text() ?: ""
+        val weekday = item["weekday"].text() ?: ""
+        val status = item["status"].text() ?: ""
+        if (date.isEmpty() || weekday.isEmpty() || status !in validStatuses) return null
+        StreakWeekDay(date = date, weekday = weekday, status = status)
+    }
+
+    return PrayerStreak(
+        date = root["date"].text() ?: return null,
+        current = root["current"].integer() ?: return null,
+        longest = root["longest"].integer() ?: return null,
+        todayQualified = root["todayQualified"].flag() ?: return null,
+        todayPrayersDone = root["todayPrayersDone"].integer() ?: return null,
+        rule = root["rule"].text() ?: return null,
+        freeze = freeze,
+        week = week,
+        updatedAt = root["updatedAt"].text() ?: return null
     )
 }

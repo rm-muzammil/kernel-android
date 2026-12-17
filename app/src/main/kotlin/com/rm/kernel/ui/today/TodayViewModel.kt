@@ -3,6 +3,8 @@ package com.rm.kernel.ui.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rm.kernel.data.dashboard.ScoresRepository
+import com.rm.kernel.data.dashboard.StreakRepository
+import com.rm.kernel.data.dashboard.StreakState
 import com.rm.kernel.data.schedule.GenerateOutcome
 import com.rm.kernel.data.schedule.LoadResult
 import com.rm.kernel.data.schedule.RegenMode
@@ -42,6 +44,7 @@ class TodayViewModel : ViewModel() {
 
     private val _state = MutableStateFlow(TodayUiState())
     val state: StateFlow<TodayUiState> = _state.asStateFlow()
+    val streak: StateFlow<StreakState> = StreakRepository.state
 
     /** PKT minute of day at which the schedule on screen was fetched; used to notice a prayer time passing. */
     private var fetchedAtMinute: Int? = null
@@ -51,6 +54,7 @@ class TodayViewModel : ViewModel() {
     }
 
     fun refresh() {
+        StreakRepository.requestRefresh()
         if (_state.value.refreshing) return
         _state.update { it.copy(refreshing = true) }
         viewModelScope.launch { load() }

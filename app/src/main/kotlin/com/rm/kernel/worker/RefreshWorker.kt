@@ -13,6 +13,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.rm.kernel.data.schedule.LoadResult
 import com.rm.kernel.data.schedule.ScheduleRepository
+import com.rm.kernel.data.dashboard.GuidanceRepository
+import com.rm.kernel.data.dashboard.ScoresRepository
+import com.rm.kernel.data.dashboard.StreakRepository
 import com.rm.kernel.reminders.ReminderAlarmScheduler
 import com.rm.kernel.util.PktClock
 import com.rm.kernel.widget.WidgetUpdater
@@ -30,19 +33,20 @@ class RefreshWorker(
             when (result) {
                 is LoadResult.Fresh -> {
                     ReminderAlarmScheduler.rebuild(applicationContext, result.schedule)
-                    WidgetUpdater.updateAllWidgets(applicationContext)
                 }
                 is LoadResult.FromCache -> {
                     // Use cached schedule to rebuild alarms
                     ReminderAlarmScheduler.rebuild(applicationContext, result.schedule)
-                    WidgetUpdater.updateAllWidgets(applicationContext)
                 }
                 is LoadResult.Failed -> {
                     // Still try to rebuild from cache
                     ReminderAlarmScheduler.rebuildFromCache(applicationContext)
-                    WidgetUpdater.updateAllWidgets(applicationContext)
                 }
             }
+            ScoresRepository.refreshNow()
+            StreakRepository.refreshNow()
+            GuidanceRepository.refreshForToday()
+            WidgetUpdater.updateAllWidgets(applicationContext)
             Result.success()
         } catch (e: Exception) {
             Result.retry()

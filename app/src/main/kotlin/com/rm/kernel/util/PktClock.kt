@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * The only place that asks "what time is it". Always Asia/Karachi (PKT),
@@ -15,8 +16,14 @@ object PktClock {
     val zone: ZoneId = ZoneId.of("Asia/Karachi")
 
     private val hhmm = DateTimeFormatter.ofPattern("HH:mm")
+    private val isoDate = DateTimeFormatter.ISO_LOCAL_DATE
+    private val weekday = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
 
     fun today(): LocalDate = LocalDate.now(zone)
+
+    fun todayString(): String = today().format(isoDate)
+
+    fun weekdayShort(date: LocalDate): String = date.format(weekday)
 
     fun nowMinutes(): Int {
         val now = LocalTime.now(zone)

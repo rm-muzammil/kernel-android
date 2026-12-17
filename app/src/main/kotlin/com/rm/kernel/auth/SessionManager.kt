@@ -7,6 +7,7 @@ import com.rm.kernel.data.NetResult
 import com.rm.kernel.data.dashboard.DashboardCache
 import com.rm.kernel.data.dashboard.GuidanceRepository
 import com.rm.kernel.data.dashboard.ScoresRepository
+import com.rm.kernel.data.dashboard.StreakRepository
 import com.rm.kernel.data.schedule.ScheduleCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -135,6 +136,7 @@ object SessionManager {
         DashboardCache.clear()
         ScoresRepository.reset()
         GuidanceRepository.reset()
+        StreakRepository.reset()
         _state.value = SessionState.SignedOut(SignedOutReason.UserSignedOut)
     }
 

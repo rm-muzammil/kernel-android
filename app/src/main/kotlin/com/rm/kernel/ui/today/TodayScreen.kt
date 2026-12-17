@@ -1,6 +1,7 @@
 package com.rm.kernel.ui.today
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import com.rm.kernel.data.schedule.RegenMode
 import com.rm.kernel.config.BaseUrlProvider
 import com.rm.kernel.data.schedule.ScheduleResponse
 import com.rm.kernel.data.schedule.ScheduledTask
+import com.rm.kernel.data.dashboard.PrayerStreak
 import com.rm.kernel.ui.findActivity
 import com.rm.kernel.ui.theme.BrandGreen
 import com.rm.kernel.ui.theme.Card
@@ -81,6 +83,7 @@ private fun rememberPktMinutes(): Int {
 @Composable
 fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val streakState by viewModel.streak.collectAsStateWithLifecycle()
     val nowMinutes = rememberPktMinutes()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -172,6 +175,8 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
                     onRegenerate = viewModel::regenerate
                 )
             }
+
+            item(key = "streak") { PrayerStreakCard(streakState.streak) }
 
             if (state.fromCache) {
                 item(key = "offline") {
@@ -268,6 +273,97 @@ fun TodayScreen(viewModel: TodayViewModel = viewModel()) {
                 TextButton(onClick = viewModel::dismissConfirm) { Text("Cancel", color = TextSecondary) }
             }
         )
+    }
+}
+
+@Composable
+private fun PrayerStreakCard(streak: PrayerStreak?) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Card, RoundedCornerShape(14.dp))
+            .padding(12.dp)
+    ) {
+        if (streak == null) {
+            Text("Prayer streak", style = TextStyle(color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+            Text("Loading…", style = TextStyle(color = TextMuted, fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp))
+            return@Column
+        }
+
+        val activeColor = if (streak.todayQualified) BrandGreen else TextMuted
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(if (streak.todayQualified) Color(0xFF14532D) else Color(0xFF27272A), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("🔥", fontSize = 17.sp)
+            }
+            Column(modifier = Modifier.weight(1f).padding(start = 9.dp)) {
+                Text(
+                    "Prayer streak",
+                    style = TextStyle(color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                )
+                Text(
+                    if (streak.todayQualified) {
+                        "${streak.current} ${if (streak.current == 1) "day" else "days"} · Today qualified"
+                    } else {
+                        "${streak.todayPrayersDone}/5 prayers · Complete all five to qualify today"
+                    },
+                    style = TextStyle(color = activeColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                )
+            }
+            if (streak.isMock) {
+                Text(
+                    "Preview",
+                    style = TextStyle(color = TextMuted, fontSize = 10.sp),
+                    modifier = Modifier
+                        .background(Color(0xFF27272A), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            streak.week.forEach { day ->
+                val color = when (day.status) {
+                    "qualified" -> BrandGreen
+                    "frozen" -> Color(0xFF60A5FA)
+                    "missed" -> Color(0xFFEF4444)
+                    "today" -> Color(0xFFF59E0B)
+                    else -> Color(0xFF3F3F46)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(9.dp).background(color, CircleShape))
+                    Text(
+                        day.weekday.take(1),
+                        style = TextStyle(color = TextMuted, fontSize = 9.sp),
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "🛡 ${streak.freeze.balance}/${streak.freeze.max} freezes",
+                style = TextStyle(color = TextSecondary, fontSize = 11.sp)
+            )
+            if (streak.freeze.usedToday) {
+                Text(
+                    "Freeze protected yesterday",
+                    style = TextStyle(color = Color(0xFF60A5FA), fontSize = 10.sp)
+                )
+            }
+        }
     }
 }
 

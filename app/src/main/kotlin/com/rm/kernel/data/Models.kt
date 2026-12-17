@@ -43,7 +43,14 @@ data class LifeScoreResult(
     // misleading 0 (or a decode failure that throws the whole response away).
     val lifeScore: Double? = null,
     val dimensions: List<Dimension> = emptyList()
-)
+) {
+    fun faithScore(): Int? = dimensions
+        .firstOrNull { it.slug.equals("faith", ignoreCase = true) }
+        ?.score
+        ?.takeIf { it.isFinite() }
+        ?.toInt()
+        ?.coerceIn(0, 100)
+}
 
 /** Response shape of POST /api/mobile-auth: { token, userId, expiresIn: "30d" }. */
 @Serializable

@@ -26,6 +26,10 @@ object DashboardCache {
     private val KEY_SCORES_AT = longPreferencesKey("scores_saved_at")
     private val KEY_GUIDANCE = stringPreferencesKey("guidance_json")
     private val KEY_GUIDANCE_AT = longPreferencesKey("guidance_saved_at")
+    private val KEY_GUIDANCE_DAY = stringPreferencesKey("guidance_day")
+    private val KEY_GUIDANCE_ATTEMPT_DAY = stringPreferencesKey("guidance_attempt_day")
+    private val KEY_STREAK = stringPreferencesKey("streak_json")
+    private val KEY_STREAK_AT = longPreferencesKey("streak_saved_at")
 
     data class Scores(
         val lifeScore: LifeScoreSummary?,
@@ -33,7 +37,9 @@ object DashboardCache {
         val savedAtMillis: Long
     )
 
-    data class SavedGuidance(val guidance: Guidance, val savedAtMillis: Long)
+    data class SavedGuidance(val guidance: Guidance, val savedAtMillis: Long, val day: String?)
+
+    data class SavedStreak(val streak: PrayerStreak, val savedAtMillis: Long)
 
     private suspend fun prefs(): Preferences? = try {
         AppContext.instance.dashboardDataStore.data.first()
@@ -61,13 +67,36 @@ object DashboardCache {
     suspend fun readGuidance(): SavedGuidance? {
         val p = prefs() ?: return null
         val guidance = p[KEY_GUIDANCE]?.let { parseGuidance(it) } ?: return null
-        return SavedGuidance(guidance, p[KEY_GUIDANCE_AT] ?: 0L)
+        return SavedGuidance(guidance, p[KEY_GUIDANCE_AT] ?: 0L, p[KEY_GUIDANCE_DAY])
     }
 
-    suspend fun saveGuidance(raw: String, savedAtMillis: Long) {
+    suspend fun saveGuidance(raw: String, savedAtMillis: Long, day: String) {
         AppContext.instance.dashboardDataStore.edit {
             it[KEY_GUIDANCE] = raw
             it[KEY_GUIDANCE_AT] = savedAtMillis
+            it[KEY_GUIDANCE_DAY] = day
+        }
+    }
+
+    suspend fun guidanceAttemptedOn(day: String): Boolean =
+        prefs()?.get(KEY_GUIDANCE_ATTEMPT_DAY) == day
+
+    suspend fun markGuidanceAttempted(day: String) {
+        AppContext.instance.dashboardDataStore.edit {
+            it[KEY_GUIDANCE_ATTEMPT_DAY] = day
+        }
+    }
+
+    suspend fun readStreak(): SavedStreak? {
+        val p = prefs() ?: return null
+        val streak = p[KEY_STREAK]?.let { parseStreak(it) } ?: return null
+        return SavedStreak(streak, p[KEY_STREAK_AT] ?: 0L)
+    }
+
+    suspend fun saveStreak(raw: String, savedAtMillis: Long) {
+        AppContext.instance.dashboardDataStore.edit {
+            it[KEY_STREAK] = raw
+            it[KEY_STREAK_AT] = savedAtMillis
         }
     }
 
