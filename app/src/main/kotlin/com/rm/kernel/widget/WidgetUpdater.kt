@@ -16,5 +16,8 @@ object WidgetUpdater {
         DailyVerseWidget().updateAll(context)
         HeroTodayWidget().updateAll(context)
         DashboardAnalysisWidget().updateAll(context)
+        MissedTasksWidget().updateAll(context)
+        NextTasksWidget().updateAll(context)
+        FaithGuidanceWidget().updateAll(context)
     }
 }

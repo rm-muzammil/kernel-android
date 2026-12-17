@@ -2,7 +2,12 @@ package com.rm.kernel.widget
 
 import com.rm.kernel.data.schedule.ScheduleResponse
 import com.rm.kernel.data.schedule.ScheduledTask
+import com.rm.kernel.data.dashboard.Guidance
+import com.rm.kernel.data.dashboard.GuidanceHadith
+import com.rm.kernel.data.dashboard.GuidanceVerse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -92,10 +97,135 @@ class WidgetTaskLogicTest {
         assertEquals(0, empty.completionPercent)
     }
 
+    @Test
+    fun `missed list includes missed and overdue pending tasks in PKT time order`() {
+        val schedule = ScheduleResponse(
+            tasks = listOf(
+                task("future", start = "14:00", end = "15:00"),
+                task("done", start = "08:00", end = "09:00", status = "done"),
+                task("overdue", start = "09:00", end = "10:00"),
+                task("skipped", start = "07:00", end = "08:00", status = "skipped"),
+                task("explicit", start = "08:00", end = "08:30", status = "missed"),
+                task("explicit-bad-time", start = "bad", end = null, status = "missed"),
+                task("missing-end", start = "06:00", end = null),
+                task("malformed-end", start = "06:30", end = "25:00")
+            )
+        )
+
+        assertEquals(
+            listOf("explicit", "overdue", "explicit-bad-time"),
+            selectMissedTasks(schedule, nowMinutes = 11 * 60).map { it.id }
+        )
+    }
+
+    @Test
+    fun `next list contains only future pending tasks sorted by PKT start`() {
+        val schedule = ScheduleResponse(
+            tasks = listOf(
+                task("later", start = "15:00", end = "16:00"),
+                task("active", start = "10:00", end = "12:00"),
+                task("first", start = "13:00", end = "13:30"),
+                task("overdue", start = "08:00", end = "09:00"),
+                task("done", start = "14:00", end = "15:00", status = "done"),
+                task("missed", start = "14:30", end = "15:00", status = "missed"),
+                task("missing-start", start = null, end = "18:00"),
+                task("bad-start", start = "noon", end = "18:00")
+            )
+        )
+
+        assertEquals(
+            listOf("first", "later"),
+            selectNextTasks(schedule, nowMinutes = 11 * 60).map { it.id }
+        )
+    }
+
+    @Test
+    fun `linked adhkar selection prefers active pending then earliest pending then any href`() {
+        val active = task("active-adhkar", start = "10:00", end = "12:00", href = "/adhkar/active")
+        val schedule = ScheduleResponse(
+            tasks = listOf(
+                task("earlier", start = "08:00", end = "09:00", href = "/adhkar/earlier"),
+                active,
+                task("done", status = "done", href = "/adhkar/done")
+            )
+        )
+        assertEquals(active, selectPrimaryAdhkarTask(schedule, nowMinutes = 11 * 60))
+
+        val fallbackSchedule = ScheduleResponse(
+            tasks = listOf(
+                task("later", start = "15:00", end = "16:00", href = "/adhkar/later"),
+                task("first", start = "13:00", end = "14:00", href = "/adhkar/first"),
+                task("ordinary")
+            )
+        )
+        assertEquals(
+            "first",
+            selectPrimaryAdhkarTask(fallbackSchedule, nowMinutes = 11 * 60)?.id
+        )
+
+        val anyHrefSchedule = ScheduleResponse(
+            tasks = listOf(task("finished", status = "done", href = "/adhkar/finished"))
+        )
+        assertEquals(
+            "finished",
+            selectPrimaryAdhkarTask(anyHrefSchedule, nowMinutes = 11 * 60)?.id
+        )
+        assertNull(selectPrimaryAdhkarTask(ScheduleResponse(tasks = listOf(task("none"))), 11 * 60))
+    }
+
+    @Test
+    fun `malformed and missing times are safe and excluded from time-derived lists`() {
+        val schedule = ScheduleResponse(
+            tasks = listOf(
+                task("bad-start", start = "99:90", end = "08:00"),
+                task("missing-start", start = null, end = "08:00"),
+                task("bad-end", start = "08:00", end = "bad"),
+                task("missing-end", start = "08:00", end = null)
+            )
+        )
+
+        assertEquals(
+            listOf("bad-start", "missing-start"),
+            selectMissedTasks(schedule, nowMinutes = 12 * 60).map { it.id }
+        )
+        assertEquals(
+            listOf("bad-end", "missing-end"),
+            selectNextTasks(schedule, nowMinutes = 7 * 60).map { it.id }
+        )
+    }
+
+    @Test
+    fun `faith guidance formatting trims fields and omits blanks`() {
+        val display = formatFaithGuidance(
+            Guidance(
+                greeting = "  Assalamu alaikum  ",
+                focusToday = "  ",
+                weaknessAlert = null,
+                verse = GuidanceVerse(" Arabic ", " Translation ", " Reference "),
+                hadith = GuidanceHadith(" Hadith ", " "),
+                specialDay = " Eid ",
+                actionItems = emptyList(),
+                generatedAt = null
+            )
+        )
+
+        assertEquals("Assalamu alaikum", display.greeting)
+        assertNull(display.focusToday)
+        assertEquals("Arabic", display.verseArabic)
+        assertEquals("Translation", display.verseTranslation)
+        assertEquals("Reference", display.verseReference)
+        assertEquals("Hadith", display.hadithText)
+        assertNull(display.hadithSource)
+        assertEquals("Eid", display.specialDay)
+        assertTrue(display.hasContent)
+        assertFalse(formatFaithGuidance(null).hasContent)
+    }
+
     private fun task(
         id: String,
         start: String? = null,
         end: String? = null,
+        href: String? = null,
         status: String = "pending",
         kind: String = "task",
         type: String = "",
@@ -107,6 +237,7 @@ class WidgetTaskLogicTest {
         status = status,
         startTime = start,
         endTime = end,
+        href = href,
         locked = locked
     )
 }

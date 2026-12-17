@@ -6,8 +6,8 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 
 /**
- * Bound to every widget's root Column via `.clickable(actionRunCallback<RefreshActionCallback>())`
- * so a tap anywhere on any widget fetches fresh data immediately.
+ * Refreshes widgets whose Glance action uses this callback. Cache-backed
+ * widgets are rendered from their latest saved data by the same update.
  */
 class RefreshActionCallback : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {

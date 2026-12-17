@@ -19,7 +19,10 @@ internal object WidgetLifecycle {
         FaithDetailWidgetReceiver::class.java,
         DailyVerseWidgetReceiver::class.java,
         HeroTodayWidgetReceiver::class.java,
-        DashboardAnalysisWidgetReceiver::class.java
+        DashboardAnalysisWidgetReceiver::class.java,
+        MissedTasksWidgetReceiver::class.java,
+        NextTasksWidgetReceiver::class.java,
+        FaithGuidanceWidgetReceiver::class.java
     )
 
     fun onAnyWidgetEnabled(context: Context) {

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.rm.kernel.AppContext
+import com.rm.kernel.widget.WidgetUpdater
 import kotlinx.coroutines.flow.first
 
 // A DataStore file name may only be used by ONE delegate in the whole app
@@ -57,11 +58,13 @@ object DashboardCache {
 
     /** Pass null for a part that was not refreshed, to keep its previous copy. */
     suspend fun saveScores(lifeScoreRaw: String?, provincesRaw: String?, savedAtMillis: Long) {
-        AppContext.instance.dashboardDataStore.edit {
+        val context = AppContext.instance
+        context.dashboardDataStore.edit {
             if (lifeScoreRaw != null) it[KEY_LIFE_SCORE] = lifeScoreRaw
             if (provincesRaw != null) it[KEY_PROVINCES] = provincesRaw
             it[KEY_SCORES_AT] = savedAtMillis
         }
+        WidgetUpdater.updateAllWidgets(context)
     }
 
     suspend fun readGuidance(): SavedGuidance? {
@@ -71,11 +74,13 @@ object DashboardCache {
     }
 
     suspend fun saveGuidance(raw: String, savedAtMillis: Long, day: String) {
-        AppContext.instance.dashboardDataStore.edit {
+        val context = AppContext.instance
+        context.dashboardDataStore.edit {
             it[KEY_GUIDANCE] = raw
             it[KEY_GUIDANCE_AT] = savedAtMillis
             it[KEY_GUIDANCE_DAY] = day
         }
+        WidgetUpdater.updateAllWidgets(context)
     }
 
     suspend fun guidanceAttemptedOn(day: String): Boolean =
@@ -94,10 +99,12 @@ object DashboardCache {
     }
 
     suspend fun saveStreak(raw: String, savedAtMillis: Long) {
-        AppContext.instance.dashboardDataStore.edit {
+        val context = AppContext.instance
+        context.dashboardDataStore.edit {
             it[KEY_STREAK] = raw
             it[KEY_STREAK_AT] = savedAtMillis
         }
+        WidgetUpdater.updateAllWidgets(context)
     }
 
     suspend fun clear() {

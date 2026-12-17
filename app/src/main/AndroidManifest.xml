@@ -71,6 +71,45 @@
                 android:resource="@xml/dashboard_analysis_widget_info" />
         </receiver>
 
+        <!-- Missed Tasks (4x2, resizable) -->
+        <receiver
+            android:name=".widget.MissedTasksWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_missed_tasks_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/missed_tasks_widget_info" />
+        </receiver>
+
+        <!-- Next Tasks (4x2, resizable) -->
+        <receiver
+            android:name=".widget.NextTasksWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_next_tasks_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_tasks_widget_info" />
+        </receiver>
+
+        <!-- Faith Guidance (4x2, resizable) -->
+        <receiver
+            android:name=".widget.FaithGuidanceWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_faith_guidance_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/faith_guidance_widget_info" />
+        </receiver>
+
         <!-- Widget 1: Life Score (2x2, small) -->
         <receiver
             android:name=".widget.LifeScoreWidgetReceiver"

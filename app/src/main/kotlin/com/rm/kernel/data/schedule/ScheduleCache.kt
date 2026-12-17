@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.rm.kernel.AppContext
 import com.rm.kernel.data.ApiJson
+import com.rm.kernel.widget.WidgetUpdater
 import kotlinx.coroutines.flow.first
 
 private val Context.cacheDataStore by preferencesDataStore(name = "kernel_cache")
@@ -37,11 +38,13 @@ object ScheduleCache {
     /** [savedAtMillis] is when the data was last fetched from the server, not when it was written here. */
     suspend fun write(schedule: ScheduleResponse, savedAtMillis: Long) {
         val json = ApiJson.encodeToString(ScheduleResponse.serializer(), schedule)
-        AppContext.instance.cacheDataStore.edit {
+        val context = AppContext.instance
+        context.cacheDataStore.edit {
             it[KEY_JSON] = json
             it[KEY_SAVED_AT] = savedAtMillis
         }
-        com.rm.kernel.reminders.ReminderAlarmScheduler.rebuild(AppContext.instance, schedule)
+        com.rm.kernel.reminders.ReminderAlarmScheduler.rebuild(context, schedule)
+        WidgetUpdater.updateAllWidgets(context)
     }
 
     suspend fun clear() {

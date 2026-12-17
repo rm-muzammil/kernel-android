@@ -65,7 +65,6 @@ class HeroTodayWidget : GlanceAppWidget() {
         }
     }
 }
-
 @Composable
 private fun HeroTodayContent(
     context: Context,
@@ -198,7 +197,7 @@ private fun TaskPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = taskTimeSlot(task),
+                text = formatTaskTimeSlot(task),
                 maxLines = 1,
                 style = TextStyle(color = ColorProvider(TextSecondary), fontSize = 10.sp),
                 modifier = GlanceModifier.defaultWeight()
@@ -238,11 +237,4 @@ private fun QuickAction(label: String, action: androidx.glance.action.Action) {
             .clickable(action)
             .padding(horizontal = 10.dp, vertical = 5.dp)
     )
-}
-
-private fun taskTimeSlot(task: ScheduledTask): String {
-    val start = task.startTime?.takeIf(String::isNotBlank)
-    val end = task.endTime?.takeIf(String::isNotBlank)
-    return if (start != null && end != null) "$start\u2013$end"
-    else task.timeLabel.ifBlank { task.time.ifBlank { "Time not set" } }
 }

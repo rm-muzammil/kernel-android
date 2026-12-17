@@ -3,6 +3,9 @@
 
     <string name="widget_hero_today_label">Hero Today</string>
     <string name="widget_dashboard_analysis_label">Dashboard Analysis</string>
+    <string name="widget_missed_tasks_label">Missed Tasks</string>
+    <string name="widget_next_tasks_label">Next Tasks</string>
+    <string name="widget_faith_guidance_label">Faith Guidance</string>
     <string name="widget_life_score_label">Life Score</string>
     <string name="widget_province_overview_label">Province Overview</string>
     <string name="widget_faith_detail_label">Faith Detail</string>
@@ -10,6 +13,9 @@
 
     <string name="widget_hero_today_desc">Live clock and your current or next task</string>
     <string name="widget_dashboard_analysis_desc">Today\'s completion, prayers, faith score and streak</string>
+    <string name="widget_missed_tasks_desc">Tasks missed today</string>
+    <string name="widget_next_tasks_desc">Upcoming tasks for today</string>
+    <string name="widget_faith_guidance_desc">Today\'s faith guidance and linked adhkar</string>
     <string name="widget_life_score_desc">Life score, streak and last update time</string>
     <string name="widget_province_overview_desc">All six province scores plus salah progress</string>
     <string name="widget_faith_detail_desc">Salah count, raku and verse status for today</string>
