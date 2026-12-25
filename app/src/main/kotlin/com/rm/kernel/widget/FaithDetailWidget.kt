@@ -64,9 +64,10 @@ private fun FaithDetailContent(data: WidgetData) {
         Spacer(modifier = GlanceModifier.height(4.dp))
 
         Row(modifier = GlanceModifier.fillMaxWidth()) {
-            repeat(faith.salahTotal) { index ->
+            val dotCount = faith.salahTotal.coerceIn(0, 5)
+            repeat(dotCount) { index ->
                 SalahDot(filled = index < faith.salahDone)
-                if (index != faith.salahTotal - 1) {
+                if (index != dotCount - 1) {
                     Spacer(modifier = GlanceModifier.width(3.dp))
                 }
             }

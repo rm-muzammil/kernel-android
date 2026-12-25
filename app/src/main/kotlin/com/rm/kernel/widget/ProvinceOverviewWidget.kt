@@ -85,13 +85,15 @@ private fun ProvinceOverviewContent(data: WidgetData) {
         LifeScoreBar(progress = ((data.lifeScore ?: 0.0) / 100.0).coerceIn(0.0, 1.0))
         Spacer(modifier = GlanceModifier.height(8.dp))
 
-        ordered.chunked(3).forEach { rowItems ->
-            Row(modifier = GlanceModifier.fillMaxWidth()) {
-                rowItems.forEach { province ->
-                    ProvinceCell(province, modifier = GlanceModifier.defaultWeight())
+        Column {
+            ordered.chunked(3).forEach { rowItems ->
+                Row(modifier = GlanceModifier.fillMaxWidth()) {
+                    rowItems.forEach { province ->
+                        ProvinceCell(province, modifier = GlanceModifier.defaultWeight())
+                    }
                 }
+                Spacer(modifier = GlanceModifier.height(4.dp))
             }
-            Spacer(modifier = GlanceModifier.height(4.dp))
         }
 
         Spacer(modifier = GlanceModifier.defaultWeight())
@@ -134,15 +136,20 @@ private fun ProvinceCell(province: Province, modifier: GlanceModifier = GlanceMo
 private fun LifeScoreBar(progress: Double) {
     val segmentCount = 40
     Row(modifier = GlanceModifier.fillMaxWidth().height(6.dp)) {
-        repeat(segmentCount) { index ->
-            Box(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .fillMaxHeight()
-                    .background(
-                        if (index < progress * segmentCount) BrandGreen else TrackBackground
-                    )
-            ) {}
+        repeat(segmentCount / 10) { group ->
+            Row(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                repeat(10) { segment ->
+                    val index = group * 10 + segment
+                    Box(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .fillMaxHeight()
+                            .background(
+                                if (index < progress * segmentCount) BrandGreen else TrackBackground
+                            )
+                    ) {}
+                }
+            }
         }
     }
 }

@@ -145,13 +145,18 @@ private fun ProgressBar(percent: Int) {
         modifier = GlanceModifier.fillMaxWidth().height(7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        repeat(20) { index ->
-            Box(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .fillMaxHeight()
-                    .background(if (index * 5 < percent) BrandGreen else TrackBackground)
-            ) {}
+        repeat(2) { group ->
+            Row(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) {
+                repeat(10) { segment ->
+                    val index = group * 10 + segment
+                    Box(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .fillMaxHeight()
+                            .background(if (index * 5 < percent) BrandGreen else TrackBackground)
+                    ) {}
+                }
+            }
         }
     }
 }
